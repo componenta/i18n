@@ -29,8 +29,19 @@ final readonly class Psr16MessageLoader implements MessageLoaderInterface
         } catch (CacheException $error) {
             throw new CatalogueException('Catalogue cache read failed.', previous: $error);
         }
-        if (is_array($cached) && array_all($cached, is_string(...))) {
-            return array_map(static fn(string $message): string => $message, $cached);
+        if (is_array($cached)) {
+            $snapshot = [];
+            $valid = true;
+            foreach ($cached as $id => $message) {
+                if (!is_string($message)) {
+                    $valid = false;
+                    break;
+                }
+                $snapshot[$id] = $message;
+            }
+            if ($valid) {
+                return $snapshot;
+            }
         }
         $messages = $this->loader->load($locale, $domain);
         if ($messages !== null) {
