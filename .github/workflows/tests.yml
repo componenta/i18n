@@ -22,9 +22,11 @@ jobs:
           extensions: ${{ matrix.extensions }}
           coverage: pcov
       - if: matrix.mode == 'intl'
-        run: php -r 'exit(extension_loaded("intl") ? 0 : 1);'
+        run: >-
+          php -r 'exit(extension_loaded("intl") ? 0 : 1);'
       - if: matrix.mode == 'no-intl'
-        run: php -r 'exit(extension_loaded("intl") ? 1 : 0);'
+        run: >-
+          php -r 'exit(extension_loaded("intl") ? 1 : 0);'
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
       - run: composer test
