@@ -162,3 +162,29 @@ it('supports ICU plural exact selectors, including zero and negative counts', fu
         ->and($formatter->format($pattern,['n'=>-1],$locale))->toBe('negative')
         ->and($formatter->format($pattern,['n'=>2],$locale))->toBe('other');
 })->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+
+it('bounds retained PHP memory across many distinct large ICU patterns', function () {
+    $formatter = new IcuMessageFormatter(4);
+    $locale = new Locale('en');
+    $literal = str_repeat('x',16384);
+    // Warm the formatter and runtime before measuring retained allocations.
+    expect($formatter->format($literal . ' {n}',['n'=>0],$locale))->toBe($literal . ' 0');
+    gc_collect_cycles();
+    $before = memory_get_usage(false);
+
+    for ($i=0; $i<512; ++$i) {
+        $pattern = $literal . ' ' . $i . ' {n}';
+        $result = $formatter->format($pattern,['n'=>$i],$locale);
+        if ($result !== $literal . ' ' . $i . ' ' . $i) {
+            test()->fail('Incorrect formatting under cache churn');
+        }
+    }
+    unset($pattern,$result);
+    gc_collect_cycles();
+
+    // This is a coarse resource-bound regression, not an assertion about
+    // private cache contents or exact allocator overhead. An unbounded
+    // cache would retain at least 8 MiB of distinct PHP string keys alone.
+    expect(memory_get_usage(false) - $before)->toBeLessThan(4 * 1024 * 1024);
+})->skip(!extension_loaded('intl'), 'Requires native ICU');

@@ -73,3 +73,79 @@ it('preserves client and server preference order across a large set of supported
         ->and($negotiator->negotiate('en;q=0, *;q=0.5')?->tag)->toBe('fr')
         ->and($negotiator->negotiate('en-x-l299, en;q=0.9')?->tag)->toBe('en-x-l299');
 });
+
+
+it('agrees with exhaustive preference matching for generated valid headers', function () {
+    // Deliberately simple oracle: match each supported tag against every
+    // explicit range, then consider exact, prefix and inferred parents.
+    $match = static function (string $tag, string $range): bool {
+        return $tag === $range || str_starts_with($tag,$range . '-');
+    };
+    $oracle = static function (array $tags, array $preferences) use ($match): ?string {
+        $weights = [];
+        foreach ($preferences as [$range,$weight]) {
+            $weights[$range] = min($weights[$range] ?? 1000,$weight);
+        }
+        arsort($weights,SORT_NUMERIC);
+        $controlling = [];
+        foreach ($tags as $tag) {
+            $best = null;
+            foreach ($weights as $range=>$weight) {
+                if ($range !== '*' && $match($tag,$range) && ($best === null || strlen($range) > strlen($best))) {
+                    $best = $range;
+                }
+            }
+            $controlling[$tag] = $best;
+        }
+        foreach ($weights as $range=>$weight) {
+            if ($weight === 0) {
+                continue;
+            }
+            if ($range === '*') {
+                foreach ($tags as $tag) {
+                    if ($controlling[$tag] === null) {
+                        return $tag;
+                    }
+                }
+                continue;
+            }
+            if (in_array($range,$tags,true)) {
+                return $range;
+            }
+            foreach ($tags as $tag) {
+                if ($controlling[$tag] === $range) {
+                    return $tag;
+                }
+            }
+            // Generated preferences use language, script and region tags only.
+            $parent = $range;
+            while (($separator = strrpos($parent,'-')) !== false) {
+                $parent = substr($parent,0,$separator);
+                if (in_array($parent,$tags,true) && $controlling[$parent] === null && ($weights['*'] ?? 1000) > 0) {
+                    return $parent;
+                }
+            }
+        }
+        return null;
+    };
+
+    $pool = ['en','en-gb','en-us','fr','fr-ca','de','de-ch','zh','zh-hant','zh-hant-tw','zh-hans','zh-hans-cn'];
+    $ranges = [...$pool,'en-au','fr-fr','de-at','zh-hant-hk','ja','*'];
+    $weights = [0,1,10,100,500,900,999,1000];
+    $random = new Random\Randomizer(new Random\Engine\Mt19937(4647));
+    for ($i=0; $i<128; ++$i) {
+        $tags = array_slice($random->shuffleArray($pool),0,$random->getInt(0,count($pool)));
+        $preferences = [];
+        $members = [];
+        for ($j=0,$n=$random->getInt(0,10); $j<$n; ++$j) {
+            $range = $ranges[$random->getInt(0,count($ranges)-1)];
+            $weight = $weights[$random->getInt(0,count($weights)-1)];
+            $preferences[] = [$range,$weight];
+            $members[] = $range . ';q=' . sprintf('%d.%03d',intdiv($weight,1000),$weight%1000);
+        }
+        $negotiator = new AcceptLanguageNegotiator(...array_map(static fn(string $tag):Locale=>new Locale($tag),$tags));
+        $header = implode(', ',$members);
+        $actual = $negotiator->negotiate($header);
+        expect($actual === null ? null : strtolower($actual->tag))->toBe($oracle($tags,$preferences), "header: $header");
+    }
+});

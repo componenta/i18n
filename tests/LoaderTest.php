@@ -419,3 +419,19 @@ it('keeps memoization distinct even if a domain contains language-like delimiter
         ->and($cache->load(new Locale('fr'),'foo:en'))->toBe(['id'=>'fr|foo:en'])
         ->and($cache->load(new Locale('en'),'foo:fr'))->toBe(['id'=>'en|foo:fr']);
 });
+
+
+it('retains unrelated published entries when a resource is invalidated', function () {
+    $source = new class implements MessageLoaderInterface {
+        public string $value = 'before';
+        public function load(Locale $locale,string $domain):?array { return ['id'=>$this->value]; }
+    };
+    $cache = new MemoizingMessageLoader($source,2);
+    $locale = new Locale('en');
+    expect($cache->load($locale,'one'))->toBe(['id'=>'before'])
+        ->and($cache->load($locale,'two'))->toBe(['id'=>'before']);
+    $source->value = 'after';
+    $cache->invalidate($locale,'one');
+    expect($cache->load($locale,'one'))->toBe(['id'=>'after'])
+        ->and($cache->load($locale,'two'))->toBe(['id'=>'before']);
+});
