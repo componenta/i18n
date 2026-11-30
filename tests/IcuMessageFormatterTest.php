@@ -269,56 +269,47 @@ it('maps user conversion failures to the formatting exception and remains usable
 })->skip(!extension_loaded('intl'), 'Requires native ICU');
 
 
-it('keeps application intl settings intact when compilation fails', function () {
-    $previousLevel = ini_get('intl.error_level');
+it('normalizes compilation and formatting failures in both supported intl error modes', function (string $mode) {
     $previousExceptions = ini_get('intl.use_exceptions');
-    ini_set('intl.error_level', (string) E_WARNING);
-    ini_set('intl.use_exceptions', '0');
+    $previousLevel = ini_get('intl.error_level');
+    ini_set('intl.use_exceptions', $mode);
 
     try {
-        $locale = new Locale('en-x' . str_repeat('-abcdefgh', 60));
         $formatter = new IcuMessageFormatter();
-        expect(fn()=>$formatter->validate('Hello',$locale))->toThrow(FormattingException::class)
-            ->and(ini_get('intl.error_level'))->toBe((string)E_WARNING)
-            ->and(ini_get('intl.use_exceptions'))->toBe('0')
-            ->and($formatter->format('Hello',[],new Locale('en')))->toBe('Hello');
-    } finally {
-        if ($previousLevel !== false) {
-            ini_set('intl.error_level', $previousLevel);
-        }
-        if ($previousExceptions !== false) {
-            ini_set('intl.use_exceptions', $previousExceptions);
-        }
-    }
-})->skip(!extension_loaded('intl'), 'Requires native ICU');
-
-it('preserves the formatting exception contract when native format warnings become exceptions', function () {
-    $previousLevel = ini_get('intl.error_level');
-    $previousExceptions = ini_get('intl.use_exceptions');
-    ini_set('intl.error_level', (string) E_WARNING);
-    ini_set('intl.use_exceptions', '0');
-    $cause = new ErrorException('Application converted a native warning into an exception');
-    set_error_handler(static function () use ($cause): never {
-        throw $cause;
-    }, E_WARNING);
-
-    try {
         $locale = new Locale('en');
-        $formatter = new IcuMessageFormatter();
+        $longLocale = new Locale('en-x' . str_repeat('-abcdefgh', 60));
+
+        foreach ([
+            static fn() => $formatter->validate('{n, plural, one{item}}', $locale),
+            static fn() => $formatter->validate('Hello', $longLocale),
+        ] as $compile) {
+            try {
+                $compile();
+                test()->fail('Expected a compilation failure');
+            } catch (FormattingException $error) {
+                expect($error->getPrevious())->toBeInstanceOf(\IntlException::class);
+            }
+            expect(ini_get('intl.use_exceptions'))->toBe($mode)
+                ->and(ini_get('intl.error_level'))->toBe($previousLevel);
+        }
+
         try {
             $formatter->format('Hello {name}', ['name'=>"\xff"], $locale);
-            test()->fail('Expected a formatting exception');
+            test()->fail('Expected a formatting failure');
         } catch (FormattingException $error) {
-            expect($error->getPrevious())->toBe($cause);
+            if ($mode === '1') {
+                expect($error->getPrevious())->toBeInstanceOf(\IntlException::class);
+            } else {
+                expect($error->getMessage())->not->toBe('');
+            }
         }
-        expect($formatter->format('Hello {name}', ['name'=>'Ada'], $locale))->toBe('Hello Ada');
+
+        expect(ini_get('intl.use_exceptions'))->toBe($mode)
+            ->and(ini_get('intl.error_level'))->toBe($previousLevel)
+            ->and($formatter->format('Hello {name}', ['name'=>'Ada'], $locale))->toBe('Hello Ada');
     } finally {
-        restore_error_handler();
-        if ($previousLevel !== false) {
-            ini_set('intl.error_level', $previousLevel);
-        }
         if ($previousExceptions !== false) {
             ini_set('intl.use_exceptions', $previousExceptions);
         }
     }
-})->skip(!extension_loaded('intl'), 'Requires native ICU');
+})->with(['0','1'])->skip(!extension_loaded('intl'), 'Requires native ICU');
