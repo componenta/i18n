@@ -206,3 +206,28 @@ it('preserves the original failure when a lazy fallback strategy cannot continue
         expect($error)->toBe($cause);
     }
 });
+
+
+it('reports an exhausted PCRE execution budget without returning a partial message', function () {
+    $locale = new Locale('en');
+    $formatter = new SimpleMessageFormatter();
+    $previous = ini_get('pcre.backtrack_limit');
+    if ($previous === false || ini_set('pcre.backtrack_limit', '0') === false) {
+        $this->markTestSkipped('Cannot change the PCRE execution budget');
+    }
+
+    $failure = null;
+    try {
+        try {
+            $formatter->format('Hello {name}', ['name'=>'Ada'], $locale);
+        } catch (FormattingException $error) {
+            $failure = $error;
+        }
+    } finally {
+        ini_set('pcre.backtrack_limit', $previous);
+    }
+
+    // Do not invoke the test framework while its own regex budget is zero.
+    expect($failure)->toBeInstanceOf(FormattingException::class)
+        ->and($formatter->format('Hello {name}', ['name'=>'Ada'], $locale))->toBe('Hello Ada');
+});

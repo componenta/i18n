@@ -857,3 +857,34 @@ it('keeps locale and domain boundaries unambiguous when their concatenations wou
     $cache->invalidate($english,'web');
     expect($cache->load($bengali,'we'))->toBe(['id'=>'ben/we']);
 });
+
+
+it('reports a removed catalogue root as a failure and resumes loading when restored', function () {
+    $directory = $this->root . '/catalogues';
+    mkdir($directory . '/en', 0700, true);
+    file_put_contents($directory . '/en/messages.json', '{"id":"Before"}');
+    file_put_contents($directory . '/en/messages.php', '<?php return ["id" => "Before"];');
+    $locale = new Locale('en');
+    $json = new JsonMessageLoader($directory);
+    $php = new PhpMessageLoader($directory);
+
+    expect($json->load($locale, 'messages'))->toBe(['id'=>'Before'])
+        ->and($php->load($locale, 'messages'))->toBe(['id'=>'Before']);
+
+    unlink($directory . '/en/messages.json');
+    unlink($directory . '/en/messages.php');
+    rmdir($directory . '/en');
+    rmdir($directory);
+
+    expect(fn()=>$json->load($locale, 'messages'))->toThrow(CatalogueException::class, 'Catalogue root is no longer accessible.')
+        ->and(fn()=>$php->load($locale, 'messages'))->toThrow(CatalogueException::class, 'Catalogue root is no longer accessible.');
+
+    mkdir($directory . '/en', 0700, true);
+    file_put_contents($directory . '/en/messages.json', '{"id":"After"}');
+    file_put_contents($directory . '/en/messages.php', '<?php return ["id" => "After"];');
+
+    expect($json->load($locale, 'messages'))->toBe(['id'=>'After'])
+        ->and($php->load($locale, 'messages'))->toBe(['id'=>'After'])
+        ->and($json->load($locale, 'missing'))->toBeNull()
+        ->and($php->load($locale, 'missing'))->toBeNull();
+});
