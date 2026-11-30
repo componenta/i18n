@@ -117,3 +117,25 @@ it('rejects invalid UTF-8 arguments and preserves subsequent valid formatting', 
     expect(fn()=>$formatter->format('Hello {name}', ['name'=>"\xff"], $locale))->toThrow(FormattingException::class);
     expect($formatter->format('Hello {name}', ['name'=>'Ada'], $locale))->toBe('Hello Ada');
 })->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+
+it('uses locale-specific plural rules for the same cached ICU pattern', function () {
+    $formatter = new IcuMessageFormatter(8);
+    $pattern = '{n, plural, zero{zero} one{one} two{two} few{few} many{many} other{other}}';
+
+    foreach ([
+        ['en',0,'other'], ['fr',0,'one'], ['ru',2,'few'], ['ar',2,'two'],
+        ['ar',0,'zero'], ['ar',11,'many'], ['pl',2,'few'], ['ja',1,'other'],
+        ['en',1,'one'], ['ru',1.5,'other'], ['pt-PT',0,'other'], ['pt-BR',0,'one'],
+    ] as [$tag,$n,$expected]) {
+        expect($formatter->format($pattern, ['n'=>$n], new Locale($tag)))->toBe($expected);
+    }
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+it('preserves distinct cached patterns with identical argument values', function () {
+    $locale = new Locale('en');
+    $formatter = new IcuMessageFormatter(2);
+    expect($formatter->format('First {x}', ['x'=>'value'], $locale))->toBe('First value')
+        ->and($formatter->format('Second {x}', ['x'=>'value'], $locale))->toBe('Second value')
+        ->and($formatter->format('First {x}', ['x'=>'value'], $locale))->toBe('First value');
+})->skip(!extension_loaded('intl'), 'Requires native ICU');

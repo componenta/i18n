@@ -66,6 +66,7 @@ final readonly class Psr16MessageLoader implements MessageLoaderInterface
 
     private function key(Locale $locale, string $domain): string
     {
-        return hash('sha256', strlen($this->namespace) . ':' . $this->namespace . ':' . $locale->tag . ':' . $domain);
+        // Frame each arbitrary string independently and isolate this package's keys.
+        return hash('sha256', serialize(['componenta/i18n/catalogue/v1', $this->namespace, $locale->tag, $domain]));
     }
 }

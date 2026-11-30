@@ -112,3 +112,32 @@ it('rejects non-stringable parameter values rather than coercing them', function
 it('distinguishes present falsy parameter values from missing ones', function () {
     expect((new SimpleMessageFormatter())->format('{n}:{empty}:{false}:{null}', ['n'=>0,'empty'=>'','false'=>false,'null'=>null], new Locale('en')))->toBe('0:::');
 });
+
+
+it('includes the missing translation identity in a structured exception', function () {
+    $locale = new Locale('fr-CA');
+    $translator = new Translator(new ArrayMessageCatalogue([]), new SimpleMessageFormatter(), $locale, missing: new StrictMissingTranslationHandler());
+    try {
+        $translator->translate('profile.name', domain: 'account');
+        test()->fail('Expected missing translation');
+    } catch (TranslationNotFoundException $error) {
+        expect($error->id)->toBe('profile.name')
+            ->and($error->locale)->toBe($locale)
+            ->and($error->domain)->toBe('account')
+            ->and($error->getMessage())->toContain('profile.name','fr-CA','account');
+    }
+});
+
+it('supports Stringable objects as values in simple message formatting', function () {
+    $value = new class implements Stringable {
+        public function __toString(): string { return 'Ada'; }
+    };
+    expect((new SimpleMessageFormatter())->format('Hello, {name}!', ['name'=>$value], new Locale('en')))->toBe('Hello, Ada!');
+});
+
+it('identifies the offending parameter in simple formatter diagnostics', function () {
+    $formatter = new SimpleMessageFormatter();
+    $locale = new Locale('en');
+    expect(fn()=>$formatter->format('{customer}', [], $locale))->toThrow(FormattingException::class, 'Missing message parameter: customer');
+    expect(fn()=>$formatter->format('{customer}', ['customer'=>[]], $locale))->toThrow(FormattingException::class, 'Unsupported message parameter: customer');
+});

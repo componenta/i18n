@@ -103,7 +103,7 @@ final readonly class AcceptLanguageNegotiator
             $parts = explode('.', $quality, 2);
             $weight = (int) $parts[0] * 1000 + (int) str_pad($parts[1] ?? '', 3, '0');
             // Duplicate contradictory preferences: conservatively use the lower weight.
-            $result[$range] = min($result[$range] ?? 1000, $weight);
+            $result[$range] = isset($result[$range]) ? min($result[$range], $weight) : $weight;
         }
         return $result;
     }

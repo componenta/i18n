@@ -48,3 +48,28 @@ it('rejects invalid builder inputs rather than silently generating invalid synta
     fn()=>IcuMessageBuilder::plural('count',['other'=>'X'],-1),
     fn()=>IcuMessageBuilder::plural('count',['=1'=>'A','=1.0'=>'B','other'=>'X']),
 ]);
+
+
+it('preserves distinct exact plural selectors and all CLDR cardinal categories', function () {
+    $cases = [
+        '=1'=>'Exact one', '=2'=>'Exact two', '=10'=>'Exact ten', '=-1'=>'Negative one',
+        'zero'=>'Zero', 'one'=>'One', 'two'=>'Two', 'few'=>'Few', 'many'=>'Many', 'other'=>'Other',
+    ];
+
+    expect(IcuMessageBuilder::plural('count', $cases))
+        ->toBe('{count, plural, =1{Exact one} =2{Exact two} =10{Exact ten} =-1{Negative one} zero{Zero} one{One} two{Two} few{Few} many{Many} other{Other}}');
+});
+
+it('rejects equivalent exact selectors including signed zero', function (array $cases) {
+    expect(fn()=>IcuMessageBuilder::plural('n', $cases + ['other'=>'Other']))->toThrow(FormattingException::class);
+})->with([
+    [['=0'=>'A','=-0'=>'B']],
+    [['=0.0'=>'A','=-0.00'=>'B']],
+    [['=10'=>'A','=10.00'=>'B']],
+    [['=-2'=>'A','=-2.0'=>'B']],
+]);
+
+it('preserves integer select keys as selector identifiers', function () {
+    expect(IcuMessageBuilder::select('code', [0=>'Zero', 1=>'One', 'other'=>'Other']))
+        ->toBe('{code, select, 0{Zero} 1{One} other{Other}}');
+});

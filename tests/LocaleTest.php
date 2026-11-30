@@ -39,3 +39,24 @@ it('compares normalized locale values rather than object identity', function () 
     expect((new Locale('EN-us'))->equals(new Locale('en-US')))->toBeTrue()
         ->and((new Locale('en-US'))->equals(new Locale('en-GB')))->toBeFalse();
 });
+
+
+it('skips invalid intermediate parents but retains a valid base language', function () {
+    $parents = (new LocaleFallback())->resolve(new Locale('en-x-a-b'));
+    expect(array_map(strval(...), iterator_to_array($parents, false)))->toBe(['en']);
+});
+
+it('accepts all grandfathered tags in the RFC grammar', function (string $tag) {
+    expect((new Locale(strtoupper($tag)))->tag)->toBe($tag);
+})->with([
+    'en-gb-oed','i-ami','i-bnn','i-default','i-enochian','i-hak','i-klingon','i-lux',
+    'i-mingo','i-navajo','i-pwn','i-tao','i-tay','i-tsu','sgn-be-fr','sgn-be-nl','sgn-ch-de',
+    'art-lojban','cel-gaulish','no-bok','no-nyn','zh-guoyu','zh-hakka','zh-min','zh-min-nan','zh-xiang',
+]);
+
+it('rejects invalid language tag structure independently of registry membership', function (string $tag) {
+    expect(fn()=>new Locale($tag))->toThrow(InvalidLocaleException::class);
+})->with([
+    'e','abcdefghi','en-aaa-bbb-ccc-ddd','en-Latn-Cyrl','en-u-a','en-12345-12345',
+    'en-abcde-ABCDE','en-a-12-A-34','en-1','en-01','en-x-abcdefghi',
+]);

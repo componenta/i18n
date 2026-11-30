@@ -133,3 +133,39 @@ it('does not hide exceptions during cache writes or invalidation', function (str
 it('requires a nonempty namespace and a positive or unspecified ttl', function (string $namespace, ?int $ttl) {
     expect(fn()=>new Psr16MessageLoader($this->createStub(MessageLoaderInterface::class), memoryPsrCache(), $namespace, $ttl))->toThrow(InvalidArgumentException::class);
 })->with([['',1],['test',0],['test',-1]]);
+
+
+it('separates catalogue identities even when namespace and domain contain separators', function () {
+    $cache = memoryPsrCache();
+    $source = new class implements MessageLoaderInterface {
+        public int $calls = 0;
+        public function load(Locale $locale, string $domain): ?array {
+            return ['id'=>(string) ++$this->calls];
+        }
+    };
+    $a = new Psr16MessageLoader($source, $cache, 'tenant');
+    $b = new Psr16MessageLoader($source, $cache, 'tenant:en');
+    $en = new Locale('en');
+    $fr = new Locale('fr');
+
+    expect($a->load($en,'fr:messages'))->toBe(['id'=>'1'])
+        ->and($b->load($fr,'messages'))->toBe(['id'=>'2'])
+        ->and($a->load($fr,'fr:messages'))->toBe(['id'=>'3'])
+        ->and($a->load($en,'other'))->toBe(['id'=>'4'])
+        ->and($a->load($en,'fr:messages'))->toBe(['id'=>'1'])
+        ->and($b->load($fr,'messages'))->toBe(['id'=>'2']);
+    expect($a->invalidate($en,'fr:messages'))->toBeTrue();
+    expect($b->load($fr,'messages'))->toBe(['id'=>'2'])
+        ->and($a->load($en,'fr:messages'))->toBe(['id'=>'5']);
+});
+
+it('passes the documented default ttl or a caller-supplied ttl to its cache backend', function (?int $ttl, bool $useDefault) {
+    $source = $this->createStub(MessageLoaderInterface::class);
+    $source->method('load')->willReturn(['a'=>'A']);
+    $cache = $this->createMock(CacheInterface::class);
+    $cache->method('get')->willReturn(null);
+    $cache->expects($this->once())->method('set')->with($this->isString(), ['a'=>'A'], $ttl)->willReturn(true);
+    $loader = $useDefault ? new Psr16MessageLoader($source,$cache,'test') : new Psr16MessageLoader($source,$cache,'test',$ttl);
+
+    expect($loader->load(new Locale('en'),'messages'))->toBe(['a'=>'A']);
+})->with([[3600,true],[1,false],[null,false]]);

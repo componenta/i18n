@@ -208,3 +208,70 @@ it('clears the in-process catalogue cache without modifying its source', functio
 it('rejects invalid memoization capacity', function (int $capacity) {
     expect(fn()=>new MemoizingMessageLoader($this->createStub(MessageLoaderInterface::class), $capacity))->toThrow(InvalidArgumentException::class);
 })->with([0,-1]);
+
+
+it('supports numeric dictionary identifiers without losing their text value', function () {
+    file_put_contents($this->root . '/en/messages.json', '{"0":"Zero","group":{"1":"One","01":"Leading zero"}}');
+    $catalogue = new LoaderMessageCatalogue(new JsonMessageLoader($this->root));
+    $locale = new Locale('en');
+
+    expect($catalogue->find('0',$locale,'messages'))->toBe('Zero')
+        ->and($catalogue->find('group.1',$locale,'messages'))->toBe('One')
+        ->and($catalogue->find('group.01',$locale,'messages'))->toBe('Leading zero');
+});
+
+it('accepts sixty-four nested catalogue levels but rejects deeper resources', function (int $depth, bool $valid) {
+    $json = str_repeat('{"x":', $depth) . '{"value":"ok"}' . str_repeat('}', $depth);
+    file_put_contents($this->root . '/en/messages.json', $json);
+    $loader = new JsonMessageLoader($this->root);
+    $locale = new Locale('en');
+
+    if ($valid) {
+        expect($loader->load($locale,'messages'))->toBe([str_repeat('x.', $depth).'value'=>'ok']);
+    } else {
+        expect(fn()=>$loader->load($locale,'messages'))->toThrow(CatalogueException::class);
+    }
+})->with([[64,true],[65,false]]);
+
+it('isolates memoized locale and domain combinations with overlapping string prefixes', function () {
+    $source = new class implements MessageLoaderInterface {
+        public function load(Locale $locale, string $domain): ?array { return ['id'=>$locale->tag . '|' . $domain]; }
+    };
+    $cache = new MemoizingMessageLoader($source, 4);
+
+    expect($cache->load(new Locale('en'),'US'))->toBe(['id'=>'en|US'])
+        ->and($cache->load(new Locale('en-US'),''))->toBe(['id'=>'en-US|'])
+        ->and($cache->load(new Locale('en'),'-US'))->toBe(['id'=>'en|-US'])
+        ->and($cache->load(new Locale('fr'),'US'))->toBe(['id'=>'fr|US'])
+        ->and($cache->load(new Locale('en'),'US'))->toBe(['id'=>'en|US']);
+});
+
+it('allows a capacity of one and evicts the old resource', function () {
+    $source = new class implements MessageLoaderInterface {
+        public int $calls = 0;
+        public function load(Locale $locale, string $domain): ?array { return ['id'=>(string) ++$this->calls]; }
+    };
+    $cache = new MemoizingMessageLoader($source, 1);
+    $locale = new Locale('en');
+
+    expect($cache->load($locale,'a'))->toBe(['id'=>'1'])
+        ->and($cache->load($locale,'a'))->toBe(['id'=>'1'])
+        ->and($cache->load($locale,'b'))->toBe(['id'=>'2'])
+        ->and($cache->load($locale,'a'))->toBe(['id'=>'3']);
+});
+
+it('honors the documented default memoization bound', function () {
+    $source = new class implements MessageLoaderInterface {
+        public int $calls = 0;
+        public function load(Locale $locale, string $domain): ?array { return ['id'=>(string) ++$this->calls]; }
+    };
+    $cache = new MemoizingMessageLoader($source);
+    $locale = new Locale('en');
+
+    for ($i = 0; $i < 128; ++$i) {
+        $cache->load($locale, (string) $i);
+    }
+    expect($cache->load($locale,'0'))->toBe(['id'=>'1']);
+    $cache->load($locale,'128');
+    expect($cache->load($locale,'1'))->toBe(['id'=>'130']);
+});
