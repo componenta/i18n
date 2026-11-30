@@ -21,7 +21,12 @@ final readonly class CompositeMessageLoader implements MessageLoaderInterface
         foreach ($this->loaders as $loader) {
             $messages = $loader->load($locale, $domain);
             if ($messages !== null) {
-                $result = ($result ?? []) + $messages;
+                $result ??= [];
+                foreach ($messages as $id => $message) {
+                    if (!array_key_exists($id, $result)) {
+                        $result[$id] = $message;
+                    }
+                }
             }
         }
         return $result;

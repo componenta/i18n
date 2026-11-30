@@ -24,7 +24,14 @@ final class MemoizingMessageLoader implements MessageLoaderInterface
             $value = $this->entries[$key];
             unset($this->entries[$key]);
         } else {
-            $value = $this->loader->load($locale, $domain);
+            $loaded = $this->loader->load($locale, $domain);
+            $value = null;
+            if ($loaded !== null) {
+                $value = [];
+                foreach ($loaded as $id => $message) {
+                    $value[$id] = $message;
+                }
+            }
         }
         $this->entries[$key] = $value;
         if (count($this->entries) > $this->capacity) {

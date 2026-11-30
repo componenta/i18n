@@ -7,7 +7,7 @@ namespace Componenta\I18n;
 /** Immutable snapshot of flat messages indexed by locale and domain. */
 final readonly class ArrayMessageCatalogue implements MessageCatalogueInterface
 {
-    /** @var array<string, array<string, array<int|string, string>>> */
+    /** @var array<string, array<int|string, array<int|string, string>>> */
     private array $messages;
 
     /** @param array<array-key, mixed> $messages */
@@ -24,7 +24,7 @@ final readonly class ArrayMessageCatalogue implements MessageCatalogueInterface
             }
             $snapshot[$locale->tag] = [];
             foreach ($domains as $domain => $entries) {
-                if (!is_string($domain) || !is_array($entries)) {
+                if (!is_array($entries)) {
                     throw new CatalogueException('Expected a domain name and a map of messages.');
                 }
                 $snapshot[$locale->tag][$domain] = [];

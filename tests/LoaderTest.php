@@ -73,3 +73,38 @@ it('memoizes misses, bounds the cache and invalidates one resource', function ()
     $cache->invalidate($locale,'a'); $cache->load($locale,'a');
     expect($loader->calls)->toBe(5);
 });
+
+
+it('owns its cached snapshot even when a source supplies PHP reference entries', function () {
+    $source = new class implements MessageLoaderInterface {
+        public string $value = 'original';
+        public function load(Locale $locale, string $domain): ?array {
+            return ['id' => &$this->value];
+        }
+    };
+    $cache = new MemoizingMessageLoader($source);
+    $locale = new Locale('en');
+
+    $first = $cache->load($locale, 'messages');
+    $source->value = 'modified';
+    expect($cache->load($locale, 'messages'))->toBe(['id'=>'original']);
+
+    $first['id'] = 'external';
+    expect($cache->load($locale, 'messages'))->toBe(['id'=>'original'])
+        ->and($source->value)->toBe('modified');
+});
+
+it('composes independent catalogue snapshots', function () {
+    $source = new class implements MessageLoaderInterface {
+        public string $value = 'original';
+        public function load(Locale $locale, string $domain): ?array {
+            return ['id' => &$this->value];
+        }
+    };
+    $result = (new CompositeMessageLoader($source))->load(new Locale('en'), 'messages');
+    $source->value = 'modified';
+
+    expect($result)->toBe(['id'=>'original']);
+    $result['id'] = 'external';
+    expect($source->value)->toBe('modified');
+});

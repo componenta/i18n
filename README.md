@@ -36,3 +36,5 @@ AcceptLanguageNegotiator accepts an ordered list of supported Locale values and 
 This is a pure operation: it never reads superglobals, mutates a translator or emits headers. The HTTP integration should pass the resulting locale per request and set Content-Language and Vary when language affects the representation.
 
 References: RFC 5646 (language tags), RFC 4647 (language ranges and lookup), RFC 9110 sections 12.4.2 and 12.5.4 (weights and Accept-Language).
+
+Catalogue snapshots copy scalar entries even when PHP arrays contain explicit references. Cache invalidation is scoped to the requested catalogue; callers should use distinct namespaces for different tenants, sources and deployment revisions.
