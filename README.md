@@ -38,3 +38,9 @@ This is a pure operation: it never reads superglobals, mutates a translator or e
 References: RFC 5646 (language tags), RFC 4647 (language ranges and lookup), RFC 9110 sections 12.4.2 and 12.5.4 (weights and Accept-Language).
 
 Catalogue snapshots copy scalar entries even when PHP arrays contain explicit references. Cache invalidation is scoped to the requested catalogue; callers should use distinct namespaces for different tenants, sources and deployment revisions.
+
+## ICU patterns
+
+IcuMessageBuilder::select(), ::plural() and ::ordinal() produce strings from explicitly trusted ICU fragments, support nested patterns, and require an other branch. Argument and selector identifiers are restricted to documented ASCII forms; arbitrary ICU patterns can still be supplied directly to IcuMessageFormatter. The builder does not interpolate untrusted text into ICU syntax. Pass user data as formatting parameters.
+
+IcuMessageFormatter::validate() compiles a pattern without argument values. Formatting delegates plural, ordinal, select, date and number semantics to the installed ICU. Missing argument behavior is native ICU behavior (unlike the strict SimpleMessageFormatter). The bounded compiled-pattern cache defaults to 64 entries; pass zero to disable. The key includes locale, timezone and complete pattern, and active formatters are not shared across reentrant calls.

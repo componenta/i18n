@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+use Componenta\I18n\{IcuMessageBuilder, IcuMessageFormatter, FormattingException, Locale};
+
+it('builds deterministic reusable nested ICU patterns', function () {
+    $plural = IcuMessageBuilder::plural('count', ['one'=>'# item','other'=>'# items']);
+    $pattern = IcuMessageBuilder::select('role', ['admin'=>$plural,'other'=>'Hidden']);
+
+    expect($pattern)->toBe('{role, select, admin{{count, plural, one{# item} other{# items}}} other{Hidden}}');
+});
+
+it('validates and formats nested select and plural with native ICU', function () {
+    $pattern = IcuMessageBuilder::select('role', [
+        'admin'=>IcuMessageBuilder::plural('count', ['=0'=>'No items','one'=>'# item','other'=>'# items']),
+        'other'=>'Hidden',
+    ]);
+    $formatter = new IcuMessageFormatter();
+    $locale = new Locale('en');
+    $formatter->validate($pattern, $locale);
+
+    expect($formatter->format($pattern,['role'=>'admin','count'=>0],$locale))->toBe('No items')
+        ->and($formatter->format($pattern,['role'=>'admin','count'=>3],$locale))->toBe('3 items')
+        ->and($formatter->format($pattern,['role'=>'member','count'=>3],$locale))->toBe('Hidden');
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+it('supports exact selectors, offsets and ordinals without substituting counts at build time', function () {
+    $plural = IcuMessageBuilder::plural('count', ['=1'=>'Only you','one'=>'You and # other','other'=>'You and # others'], offset: 1);
+    $ordinal = IcuMessageBuilder::ordinal('n', ['one'=>'#st','two'=>'#nd','few'=>'#rd','other'=>'#th']);
+    $locale = new Locale('en');
+    $formatter = new IcuMessageFormatter();
+
+    expect($formatter->format($plural,['count'=>1],$locale))->toBe('Only you')
+        ->and($formatter->format($plural,['count'=>3],$locale))->toBe('You and 2 others')
+        ->and($formatter->format($ordinal,['n'=>22],$locale))->toBe('22nd')
+        ->and($formatter->format($ordinal,['n'=>11],$locale))->toBe('11th');
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+it('rejects invalid builder inputs rather than silently generating invalid syntax', function (Closure $build) {
+    expect($build)->toThrow(FormattingException::class);
+})->with([
+    fn()=>IcuMessageBuilder::select('bad,name',['other'=>'X']),
+    fn()=>IcuMessageBuilder::select('name',['admin'=>'A']),
+    fn()=>IcuMessageBuilder::select('name',['a{b'=>'A','other'=>'X']),
+    fn()=>IcuMessageBuilder::plural('count',['invalid'=>'A','other'=>'X']),
+    fn()=>IcuMessageBuilder::plural('count',['other'=>'X'],-1),
+    fn()=>IcuMessageBuilder::plural('count',['=1'=>'A','=1.0'=>'B','other'=>'X']),
+]);
