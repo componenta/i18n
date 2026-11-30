@@ -561,3 +561,37 @@ it('does not confuse a cloned cache with pending source calls owned by its origi
     expect($original->load($locale,'messages'))->toBe(['id'=>'1'])
         ->and($copy->load($locale,'messages'))->toBe(['id'=>'2']);
 });
+
+
+it('does not retain bookkeeping for distinct failed catalogue loads', function () {
+    $source = new class implements MessageLoaderInterface {
+        public function load(Locale $locale, string $domain): ?array {
+            throw new CatalogueException('Unavailable resource');
+        }
+    };
+    $cache = new MemoizingMessageLoader($source, 2);
+    $locale = new Locale('en');
+    $prefix = str_repeat('resource-', 128);
+
+    try {
+        $cache->load($locale, $prefix.'warmup');
+        test()->fail('Expected source failure');
+    } catch (CatalogueException) {
+        // Warm up exception allocation before measuring retained memory.
+    }
+
+    gc_collect_cycles();
+    $before = memory_get_usage(false);
+    for ($i=0; $i<4096; ++$i) {
+        try {
+            $cache->load($locale, $prefix.$i);
+            test()->fail('Expected source failure');
+        } catch (CatalogueException) {
+        }
+    }
+    gc_collect_cycles();
+
+    // A leaked group for every failure would retain more than 4 MiB
+    // of distinct keys alone, excluding its token and bookkeeping.
+    expect(memory_get_usage(false)-$before)->toBeLessThan(2*1024*1024);
+});

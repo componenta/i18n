@@ -59,11 +59,7 @@ final class MemoizingMessageLoader implements MessageLoaderInterface
                 }
                 unset($this->pending[$key]);
             } finally {
-                if (($this->pending[$key]['token'] ?? null) === $token) {
-                    if (--$this->pending[$key]['active'] === 0) {
-                        unset($this->pending[$key]);
-                    }
-                }
+                $this->releasePending($key, $token);
             }
         }
 
@@ -84,6 +80,17 @@ final class MemoizingMessageLoader implements MessageLoaderInterface
     {
         $this->pending = [];
         $this->entries = [];
+    }
+
+    private function releasePending(string $key, \stdClass $token): void
+    {
+        if (!isset($this->pending[$key]) || $this->pending[$key]['token'] !== $token) {
+            return;
+        }
+
+        if (--$this->pending[$key]['active'] === 0) {
+            unset($this->pending[$key]);
+        }
     }
 
     private function key(Locale $locale, string $domain): string
