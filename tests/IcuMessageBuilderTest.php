@@ -89,3 +89,12 @@ it('builds a syntactically complete offset expression', function () {
     $pattern = IcuMessageBuilder::plural('n',['=1'=>'Only you','one'=>'One guest','other'=>'# guests'],offset:1);
     expect($pattern)->toBe('{n, plural, offset:1 =1{Only you} one{One guest} other{# guests}}');
 });
+
+
+it('rejects two exact plural selectors that are indistinguishable at ICU double precision', function () {
+    expect(fn()=>IcuMessageBuilder::plural('n',[
+        '=9007199254740992'=>'first',
+        '=9007199254740993'=>'second',
+        'other'=>'other',
+    ]))->toThrow(FormattingException::class);
+});

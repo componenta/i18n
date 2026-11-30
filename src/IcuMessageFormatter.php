@@ -20,6 +20,12 @@ final class IcuMessageFormatter implements MessageFormatterInterface
         }
     }
 
+    /** A cloned formatter owns its compiled native instances independently. */
+    public function __clone()
+    {
+        $this->cache = [];
+    }
+
     /** Compile and validate ICU syntax without requiring argument values. */
     public function validate(string $message, Locale $locale): void
     {

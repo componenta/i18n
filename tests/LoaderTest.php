@@ -435,3 +435,24 @@ it('retains unrelated published entries when a resource is invalidated', functio
     expect($cache->load($locale,'one'))->toBe(['id'=>'after'])
         ->and($cache->load($locale,'two'))->toBe(['id'=>'before']);
 });
+
+
+it('allows an outer member name to be reused after a nested object has ended', function () {
+    // An outer key appearing for the first time after a nested object must not
+    // be compared against that object's already completed set of members.
+    $json = '{"group":{"same":"inner"},"same":"outer","other":{"same":"another"}}';
+    file_put_contents($this->root . '/en/messages.json',$json);
+
+    expect((new JsonMessageLoader($this->root))->load(new Locale('en'),'messages'))->toBe([
+        'group.same'=>'inner','same'=>'outer','other.same'=>'another',
+    ]);
+});
+
+it('allows subsequent independent nested objects even when member names overlap', function () {
+    $json = '{"first":{"x":"one","y":"two"},"second":{"x":"three","y":"four"},"x":"root"}';
+    file_put_contents($this->root . '/en/messages.json',$json);
+
+    expect((new JsonMessageLoader($this->root))->load(new Locale('en'),'messages'))->toBe([
+        'first.x'=>'one','first.y'=>'two','second.x'=>'three','second.y'=>'four','x'=>'root',
+    ]);
+});

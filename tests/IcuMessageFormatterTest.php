@@ -217,3 +217,33 @@ it('treats patterns with embedded null bytes consistently with native ICU', func
             ->and($formatter->format($pattern,['x'=>'value'],$locale))->toBe($expected);
     }
 })->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+
+it('isolates patterns whose leading characters overlap timezone identifiers', function () {
+    $previous = date_default_timezone_get();
+    $formatter = new IcuMessageFormatter();
+    $locale = new Locale('en');
+    try {
+        date_default_timezone_set('Etc/GMT+1');
+        expect($formatter->format('0hello {name}', ['name'=>'Ada'], $locale))->toBe('0hello Ada');
+        date_default_timezone_set('Etc/GMT+10');
+        expect($formatter->format('hello {name}', ['name'=>'Ada'], $locale))->toBe('hello Ada');
+        date_default_timezone_set('Etc/GMT+1');
+        expect($formatter->format('0hello {name}', ['name'=>'Ada'], $locale))->toBe('0hello Ada');
+    } finally {
+        date_default_timezone_set($previous);
+    }
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+
+it('preserves formatting behavior when cloning a warmed formatter', function () {
+    $locale = new Locale('en');
+    $pattern = '{n, plural, one{# item} other{# items}}';
+    $original = new IcuMessageFormatter(1);
+    expect($original->format($pattern,['n'=>1],$locale))->toBe('1 item');
+
+    $clone = clone $original;
+    expect($clone->format($pattern,['n'=>3],$locale))->toBe('3 items')
+        ->and($clone->format('Hello {name}',['name'=>'Ada'],$locale))->toBe('Hello Ada')
+        ->and($original->format($pattern,['n'=>2],$locale))->toBe('2 items');
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
