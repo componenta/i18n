@@ -29,10 +29,19 @@ final class IcuMessageFormatter implements MessageFormatterInterface
     #[\Override]
     public function format(string $message, array $parameters, Locale $locale): string
     {
-        $key = $locale->tag . "\0" . date_default_timezone_get() . "\0" . $message;
-        $formatter = $this->cache[$key] ?? $this->createFormatter($message, $locale);
-        // Do not share an active formatter across reentrant calls.
-        unset($this->cache[$key]);
+        // Native ICU converts arguments before setting its timezone. Object
+        // conversions may execute arbitrary PHP code, including changing it.
+        // Do not reuse or publish native formatters for such calls.
+        $key = null;
+        if ($this->cacheCapacity > 0 && $this->isCacheable($parameters)) {
+            $key = $locale->tag . "\0" . date_default_timezone_get() . "\0" . $message;
+        }
+        $formatter = $key === null
+            ? $this->createFormatter($message, $locale)
+            : ($this->cache[$key] ?? $this->createFormatter($message, $locale));
+        if ($key !== null) {
+            unset($this->cache[$key]);
+        }
 
         try {
             $result = $formatter->format($parameters);
@@ -43,7 +52,7 @@ final class IcuMessageFormatter implements MessageFormatterInterface
             throw new FormattingException('ICU message formatting failed.', previous: $error);
         }
 
-        if ($this->cacheCapacity > 0) {
+        if ($key !== null) {
             unset($this->cache[$key]);
             $this->cache[$key] = $formatter;
             if (count($this->cache) > $this->cacheCapacity) {
@@ -51,6 +60,17 @@ final class IcuMessageFormatter implements MessageFormatterInterface
             }
         }
         return $result;
+    }
+
+    /** @param array<int|string, mixed> $parameters */
+    private function isCacheable(array $parameters): bool
+    {
+        foreach ($parameters as $parameter) {
+            if ($parameter !== null && !is_scalar($parameter)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private function createFormatter(string $message, Locale $locale): \MessageFormatter

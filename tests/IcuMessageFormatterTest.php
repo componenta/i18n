@@ -43,3 +43,61 @@ it('does not change formatting behavior when compiled pattern caching is enabled
             ->and($cold->format($pattern,$parameters,$locale))->toBe($expected);
     }
 })->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+
+it('preserves timezone semantics when an object argument executes user code', function () {
+    $previous = date_default_timezone_get();
+    $locale = new Locale('en');
+    $pattern = '{label}: {instant,time,HH:mm}';
+    $cached = new IcuMessageFormatter(4);
+    $uncached = new IcuMessageFormatter(0);
+    $switch = new class implements Stringable {
+        public function __toString(): string {
+            date_default_timezone_set('Asia/Tokyo');
+            return 'time';
+        }
+    };
+
+    try {
+        date_default_timezone_set('UTC');
+        expect($cached->format($pattern, ['label'=>'time','instant'=>0], $locale))->toBe('time: 00:00');
+
+        date_default_timezone_set('UTC');
+        $expected = $uncached->format($pattern, ['label'=>$switch,'instant'=>0], $locale);
+        expect($expected)->toBe('time: 09:00');
+
+        date_default_timezone_set('UTC');
+        expect($cached->format($pattern, ['label'=>$switch,'instant'=>0], $locale))->toBe($expected);
+
+        date_default_timezone_set('UTC');
+        expect($cached->format($pattern, ['label'=>'time','instant'=>0], $locale))->toBe('time: 00:00');
+
+        // A cold object call must not poison a subsequent scalar cache hit.
+        $cold = new IcuMessageFormatter(4);
+        expect($cold->format($pattern, ['label'=>$switch,'instant'=>0], $locale))->toBe($expected);
+        date_default_timezone_set('UTC');
+        expect($cold->format($pattern, ['label'=>'time','instant'=>0], $locale))->toBe('time: 00:00');
+    } finally {
+        date_default_timezone_set($previous);
+    }
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+it('keeps cached and uncached date formatting equivalent after timezone changes', function () {
+    $previous = date_default_timezone_get();
+    $locale = new Locale('en');
+    $pattern = '{instant,time,HH:mm}';
+    $cached = new IcuMessageFormatter();
+    $uncached = new IcuMessageFormatter(0);
+
+    try {
+        foreach (['UTC'=>'00:00', 'Asia/Tokyo'=>'09:00', 'America/New_York'=>'19:00'] as $timezone=>$expected) {
+            date_default_timezone_set($timezone);
+            expect($cached->format($pattern, ['instant'=>0], $locale))->toBe($expected)
+                ->and($uncached->format($pattern, ['instant'=>0], $locale))->toBe($expected);
+        }
+        date_default_timezone_set('UTC');
+        expect($cached->format($pattern, ['instant'=>0], $locale))->toBe('00:00');
+    } finally {
+        date_default_timezone_set($previous);
+    }
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
