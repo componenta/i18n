@@ -51,6 +51,27 @@ final readonly class Locale implements \Stringable
             . $parts['variants'] . $parts['extensions'] . $parts['private'];
     }
 
+    /** @return array{tag: string} */
+    public function __serialize(): array
+    {
+        return ['tag' => $this->tag];
+    }
+
+    /**
+     * Reapply the same invariant when restoring a persisted value.
+     *
+     * @param array<array-key, mixed> $data
+     * @throws InvalidLocaleException
+     */
+    public function __unserialize(array $data): void
+    {
+        if (count($data) !== 1 || !isset($data['tag']) || !is_string($data['tag'])) {
+            throw new InvalidLocaleException('Invalid serialized locale.');
+        }
+
+        $this->__construct($data['tag']);
+    }
+
     public function __toString(): string
     {
         return $this->tag;

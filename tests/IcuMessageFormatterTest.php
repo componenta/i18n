@@ -188,3 +188,32 @@ it('bounds retained PHP memory across many distinct large ICU patterns', functio
     // cache would retain at least 8 MiB of distinct PHP string keys alone.
     expect(memory_get_usage(false) - $before)->toBeLessThan(4 * 1024 * 1024);
 })->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+
+it('reports native locale length restrictions through the formatting exception contract', function () {
+    // BCP 47 permits private-use sequences longer than the ICU locale buffer.
+    $locale = new Locale('en-x-' . implode('-',array_fill(0,60,'abcdefgh')));
+    $formatter = new IcuMessageFormatter();
+    $previous = ini_get('intl.error_level');
+    ini_set('intl.error_level','0');
+
+    try {
+        expect(fn()=>$formatter->validate('Hello',$locale))->toThrow(FormattingException::class)
+            ->and(fn()=>$formatter->format('Hello',[],$locale))->toThrow(FormattingException::class)
+            ->and($formatter->format('Hello',[],new Locale('en')))->toBe('Hello');
+    } finally {
+        if ($previous !== false) {
+            ini_set('intl.error_level',$previous);
+        }
+    }
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+it('treats patterns with embedded null bytes consistently with native ICU', function () {
+    $locale = new Locale('en');
+    $formatter = new IcuMessageFormatter(2);
+    foreach (["a\0b {x}", "a\0c {x}", "a\0b {x}"] as $pattern) {
+        $expected = (new \MessageFormatter($locale->tag,$pattern))->format(['x'=>'value']);
+        expect($expected)->toBeString()
+            ->and($formatter->format($pattern,['x'=>'value'],$locale))->toBe($expected);
+    }
+})->skip(!extension_loaded('intl'), 'Requires native ICU');

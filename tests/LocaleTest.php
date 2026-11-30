@@ -60,3 +60,40 @@ it('rejects invalid language tag structure independently of registry membership'
     'e','abcdefghi','en-aaa-bbb-ccc-ddd','en-Latn-Cyrl','en-u-a','en-12345-12345',
     'en-abcde-ABCDE','en-a-12-A-34','en-1','en-01','en-x-abcdefghi',
 ]);
+
+
+it('preserves the normalized locale value through serialization', function () {
+    $locale = new Locale('ZH-hant-tw-u-ca-gregory');
+    $restored = unserialize(serialize($locale), ['allowed_classes'=>[Locale::class]]);
+
+    expect($restored)->toBeInstanceOf(Locale::class)
+        ->and($restored->tag)->toBe('zh-Hant-TW-u-ca-gregory')
+        ->and($locale->equals($restored))->toBeTrue();
+});
+
+it('validates the persisted locale payload rather than restoring unchecked state', function (array $data) {
+    // A legacy payload or a damaged stored value may bypass the constructor.
+    // Build the serialized object from ordinary PHP-encoded property data.
+    $encoded = serialize($data);
+    $class = Locale::class;
+    $properties = substr($encoded, strpos($encoded, '{'));
+    $payload = 'O:' . strlen($class) . ':"' . $class . '":' . count($data) . ':' . $properties;
+
+    expect(fn()=>unserialize($payload,['allowed_classes'=>[Locale::class]]))->toThrow(InvalidLocaleException::class);
+})->with([
+    [[]],
+    [['tag'=>null]],
+    [['tag'=>42]],
+    [['tag'=>['en']]],
+    [['tag'=>'../en']],
+    [['tag'=>'en_US']],
+    [['tag'=>'en','unexpected'=>true]],
+]);
+
+it('normalizes a serialized language tag in the same way as a constructor argument', function () {
+    $class = Locale::class;
+    $payload = 'O:' . strlen($class) . ':"' . $class . '":1:{s:3:"tag";s:5:"EN-us";}';
+    $locale = unserialize($payload,['allowed_classes'=>[Locale::class]]);
+
+    expect($locale->tag)->toBe('en-US');
+});
