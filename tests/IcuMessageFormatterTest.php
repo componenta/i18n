@@ -63,8 +63,12 @@ it('preserves timezone semantics when an object argument executes user code', fu
         expect($cached->format($pattern, ['label'=>'time','instant'=>0], $locale))->toBe('time: 00:00');
 
         date_default_timezone_set('UTC');
-        $expected = $uncached->format($pattern, ['label'=>$switch,'instant'=>0], $locale);
-        expect($expected)->toBe('time: 09:00');
+        $expected = (new \MessageFormatter($locale->tag, $pattern))->format(['label'=>$switch,'instant'=>0]);
+        expect($expected)->toBeString();
+        expect(date_default_timezone_get())->toBe('Asia/Tokyo');
+
+        date_default_timezone_set('UTC');
+        expect($uncached->format($pattern, ['label'=>$switch,'instant'=>0], $locale))->toBe($expected);
 
         date_default_timezone_set('UTC');
         expect($cached->format($pattern, ['label'=>$switch,'instant'=>0], $locale))->toBe($expected);
