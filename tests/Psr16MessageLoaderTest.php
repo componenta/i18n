@@ -93,7 +93,7 @@ it('maps cache failures into the catalogue exception contract', function () {
 it('reloads from its source when a cache entry is malformed', function () {
     $cache = $this->createMock(CacheInterface::class);
     $cache->expects($this->once())->method('get')->willReturn(['a'=>42]);
-    $cache->expects($this->once())->method('set')->with($this->isType('string'), ['a'=>'valid'], 60)->willReturn(true);
+    $cache->expects($this->once())->method('set')->with($this->isString(), ['a'=>'valid'], 60)->willReturn(true);
     $source = $this->createStub(MessageLoaderInterface::class);
     $source->method('load')->willReturn(['a'=>'valid']);
 
