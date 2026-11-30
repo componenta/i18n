@@ -108,3 +108,30 @@ it('rejects malformed long tags without backtracking through their valid prefix'
     $tag = 'en-x' . str_repeat('-abcdefgh', 20000) . '-abcdefghi';
     expect(fn()=>new Locale($tag))->toThrow(InvalidLocaleException::class);
 });
+
+
+it('preserves fallback boundaries across consecutive private-use singletons and multiple extensions', function () {
+    $locale = new Locale('en-u-ca-gregory-t-en-us-x-p-q');
+    $fallback = new LocaleFallback(new Locale('en-GB'));
+
+    expect(array_map(strval(...), iterator_to_array($fallback->resolve($locale), false)))->toBe([
+        'en-u-ca-gregory-t-en-us',
+        'en-u-ca-gregory-t-en',
+        'en-u-ca-gregory',
+        'en-u-ca',
+        'en',
+        'en-GB',
+    ]);
+});
+
+it('enumerates a long valid private-use fallback chain in decreasing specificity without duplicates', function () {
+    $locale = new Locale('en-x' . str_repeat('-abcdefgh', 300));
+    $fallback = new LocaleFallback(new Locale('en-x-abcdefgh'), new Locale('en'));
+    $expectedParts = 299;
+    foreach ($fallback->resolve($locale) as $candidate) {
+        $expected = $expectedParts === 0 ? 'en' : 'en-x' . str_repeat('-abcdefgh', $expectedParts);
+        expect($candidate->tag)->toBe($expected);
+        --$expectedParts;
+    }
+    expect($expectedParts)->toBe(-1);
+});

@@ -15,15 +15,26 @@ final class LanguageRangeLookup
      */
     public static function parents(string $range): iterable
     {
-        $parts = explode('-', $range);
-        while (count($parts) > 1) {
-            array_pop($parts);
-            if (strlen((string) end($parts)) === 1) {
-                array_pop($parts);
+        $length = strlen($range);
+        $end = $length;
+        while ($end > 1) {
+            // Search backwards within the remaining prefix without repeatedly
+            // rebuilding an array of subtags. The boundary excludes the
+            // delimiter already consumed during the preceding iteration.
+            $separator = strrpos($range, '-', $end - $length - 1);
+            if ($separator === false || $separator === 1) {
+                // A leading singleton is removed with its final subtag.
+                return;
             }
-            if ($parts !== []) {
-                yield implode('-', $parts);
+
+            $end = $separator;
+            if ($range[$end - 2] === '-') {
+                // Remove the preceding one-character subtag together with
+                // the trailing subtag, as required by RFC 4647 lookup.
+                $end -= 2;
             }
+
+            yield substr($range, 0, $end);
         }
     }
 }

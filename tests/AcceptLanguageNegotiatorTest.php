@@ -179,3 +179,15 @@ it('preserves preference ordering and exclusions for supported tags much longer 
         ->and($negotiator->negotiate(''))->toBeNull()
         ->and($negotiator->negotiate('en_US'))->toBeNull();
 });
+
+
+it('keeps grandfathered and private-use lookup boundaries distinct', function (string $header, array $tags, ?string $expected) {
+    $negotiator = new AcceptLanguageNegotiator(...array_map(static fn(string $tag):Locale=>new Locale($tag),$tags));
+    expect($negotiator->negotiate($header)?->tag)->toBe($expected);
+})->with([
+    ['i-klingon-extra',['i-klingon','en'],'i-klingon'],
+    ['i-klingon',['en'],null],
+    ['x-private-extra',['x-private','en'],'x-private'],
+    ['en-x-a-b-c',['en-x-a','en'],'en-x-a'],
+    ['en-u-ca-gregory-t-en-us',['en-u-ca-gregory-t-en','en-u-ca-gregory','en'],'en-u-ca-gregory-t-en'],
+]);
