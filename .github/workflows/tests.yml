@@ -58,7 +58,7 @@ jobs:
         id: mutation-control
         shell: pwsh
         run: |
-          $output = (& php vendor/bin/pest --mutate --everything --path=src/Translator.php --mutator=TrueToFalse --no-cache 2>&1 | Out-String)
+          $output = (& php vendor/bin/pest --mutate --everything --path=src/Translator.php '--mutator=Pest\Mutate\Mutators\Logical\TrueToFalse' --no-cache 2>&1 | Out-String)
           $code = $LASTEXITCODE
           Write-Host $output
           if ($code -ne 0 -or $output -notmatch '2 untested,') {
@@ -87,26 +87,7 @@ jobs:
           coverage: xdebug
       - run: php --ri xdebug
       - run: composer install --no-interaction --prefer-dist
-      - name: Measure full-suite path coverage
-        run: php -d opcache.enable_cli=0 vendor/bin/pest --path-coverage --coverage-text --show-uncovered-for-coverage-text
+      - name: Collect and merge branch and path coverage in isolated processes
+        run: composer coverage:paths
         env:
           XDEBUG_MODE: coverage
-      - name: Isolate native instrumentation crashes by test file
-        if: failure()
-        shell: bash
-        env:
-          XDEBUG_MODE: coverage
-        run: |
-          status=0
-          for file in tests/*Test.php; do
-            echo "::group::$file"
-            if timeout 60s php -d opcache.enable_cli=0 vendor/bin/pest "$file" --path-coverage --coverage-text --only-summary-for-coverage-text; then
-              echo "Diagnostic result: passed"
-            else
-              code=$?
-              echo "::error file=$file::Path instrumentation exited with status $code"
-              status=1
-            fi
-            echo "::endgroup::"
-          done
-          exit "$status"

@@ -24,7 +24,7 @@
         "test": "@php vendor/bin/pest",
         "analyse": "@php vendor/bin/phpstan analyse --no-progress",
         "coverage": "@php vendor/bin/pest --coverage",
-        "coverage:paths": "@php vendor/bin/pest --path-coverage --coverage-text --show-uncovered-for-coverage-text",
+        "coverage:paths": "@php tools/path-coverage.php",
         "mutate:paths": "@php vendor/bin/pest --mutate --everything --path=src/Internal/CataloguePath.php,src/Internal/StablePathResolver.php",
         "mutate": "@php vendor/bin/pest --mutate --everything",
         "bench": "@php vendor/bin/phpbench run --report=aggregate"
