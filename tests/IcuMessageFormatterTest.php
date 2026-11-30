@@ -247,3 +247,23 @@ it('preserves formatting behavior when cloning a warmed formatter', function () 
         ->and($clone->format('Hello {name}',['name'=>'Ada'],$locale))->toBe('Hello Ada')
         ->and($original->format($pattern,['n'=>2],$locale))->toBe('2 items');
 })->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+
+it('maps user conversion failures to the formatting exception and remains usable', function () {
+    $cause = new LogicException('The value cannot be rendered');
+    $value = new class($cause) implements Stringable {
+        public function __construct(private readonly Throwable $cause) {}
+        public function __toString(): string { throw $this->cause; }
+    };
+    $formatter = new IcuMessageFormatter();
+    $locale = new Locale('en');
+
+    expect($formatter->format('Hello {name}', ['name'=>'Ada'], $locale))->toBe('Hello Ada');
+    try {
+        $formatter->format('Hello {name}', ['name'=>$value], $locale);
+        test()->fail('Expected a formatting exception');
+    } catch (FormattingException $error) {
+        expect($error->getPrevious())->toBe($cause);
+    }
+    expect($formatter->format('Hello {name}', ['name'=>'Grace'], $locale))->toBe('Hello Grace');
+})->skip(!extension_loaded('intl'), 'Requires native ICU');

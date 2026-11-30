@@ -18,7 +18,11 @@ final readonly class SimpleMessageFormatter implements MessageFormatterInterface
             if (!is_scalar($value) && !$value instanceof \Stringable && $value !== null) {
                 throw new FormattingException('Unsupported message parameter: ' . $key);
             }
-            return (string) $value;
+            try {
+                return (string) $value;
+            } catch (\Throwable $error) {
+                throw new FormattingException('Cannot convert message parameter: ' . $key, previous: $error);
+            }
         }, $message);
         if ($result === null) {
             throw new FormattingException('Message substitution failed.');

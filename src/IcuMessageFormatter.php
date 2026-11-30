@@ -21,7 +21,7 @@ final class IcuMessageFormatter implements MessageFormatterInterface
     }
 
     /** A cloned formatter owns its compiled native instances independently. */
-    public function __clone()
+    public function __clone(): void
     {
         $this->cache = [];
     }
@@ -51,11 +51,12 @@ final class IcuMessageFormatter implements MessageFormatterInterface
 
         try {
             $result = $formatter->format($parameters);
-            if ($result === false) {
-                throw new FormattingException($formatter->getErrorMessage());
-            }
-        } catch (\IntlException|\ValueError|\TypeError $error) {
+        } catch (\Throwable $error) {
+            // Native ICU may invoke user-defined argument conversions.
             throw new FormattingException('ICU message formatting failed.', previous: $error);
+        }
+        if ($result === false) {
+            throw new FormattingException($formatter->getErrorMessage());
         }
 
         if ($key !== null) {

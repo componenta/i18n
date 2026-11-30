@@ -17,7 +17,7 @@ echo $translator->translate('welcome', ['name' => 'Anna']);
 
 Locale accepts well-formed BCP 47 tags (case normalization, not registry validation or alias canonicalization). PHP serialization preserves the normalized tag, and deserialization validates the payload again. This does not make PHP unserialize safe for untrusted data. Fallback uses RFC 4647-style truncation, then explicitly configured defaults. The formatter receives the locale of the message found, not necessarily the requested locale. Missing messages return the complete ID by default; pass StrictMissingTranslationHandler to throw instead.
 
-SimpleMessageFormatter performs a single pass over named/positional placeholders. Missing parameters throw FormattingException. IcuMessageFormatter requires ext-intl and delegates plural, select and formatting rules to native ICU; it never silently changes grammars. Output is plain text, not HTML-escaped.
+SimpleMessageFormatter performs a single pass over named/positional placeholders. Missing parameters throw FormattingException. IcuMessageFormatter requires ext-intl and delegates plural, select and formatting rules to native ICU; it never silently changes grammars. Both built-in formatters report argument-conversion exceptions as FormattingException, retaining the original exception as its cause. Output is plain text, not HTML-escaped.
 
 CompositeMessageCatalogue searches each catalogue in priority order per message, not per entire resource.
 

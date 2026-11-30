@@ -141,3 +141,23 @@ it('identifies the offending parameter in simple formatter diagnostics', functio
     expect(fn()=>$formatter->format('{customer}', [], $locale))->toThrow(FormattingException::class, 'Missing message parameter: customer');
     expect(fn()=>$formatter->format('{customer}', ['customer'=>[]], $locale))->toThrow(FormattingException::class, 'Unsupported message parameter: customer');
 });
+
+
+it('wraps a failing Stringable conversion in a domain formatting exception', function () {
+    $cause = new LogicException('The value cannot be rendered');
+    $value = new class($cause) implements Stringable {
+        public function __construct(private readonly Throwable $cause) {}
+        public function __toString(): string { throw $this->cause; }
+    };
+    $formatter = new SimpleMessageFormatter();
+    $locale = new Locale('en');
+
+    try {
+        $formatter->format('Hello {name}', ['name'=>$value], $locale);
+        test()->fail('Expected a formatting exception');
+    } catch (FormattingException $error) {
+        expect($error->getPrevious())->toBe($cause)
+            ->and($error->getMessage())->toContain('name');
+    }
+    expect($formatter->format('Hello {name}', ['name'=>'Ada'], $locale))->toBe('Hello Ada');
+});
