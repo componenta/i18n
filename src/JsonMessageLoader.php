@@ -43,19 +43,6 @@ final readonly class JsonMessageLoader implements MessageLoaderInterface
             throw new CatalogueException('JSON catalogue root must be an object.');
         }
         JsonMemberGuard::assertUnique($contents);
-        return MessageMap::flatten(self::map($data));
-    }
-
-    /** @return array<array-key, mixed> */
-    private static function map(\stdClass $object): array
-    {
-        $result = [];
-        foreach (get_object_vars($object) as $key => $value) {
-            if (is_array($value)) {
-                throw new CatalogueException('JSON catalogue arrays are not supported; use an object.');
-            }
-            $result[$key] = $value instanceof \stdClass ? self::map($value) : $value;
-        }
-        return $result;
+        return MessageMap::flatten($data);
     }
 }

@@ -49,12 +49,14 @@ final class MessageMap
     }
 
     /**
-     * Flatten nested maps into dotted identifiers. Ambiguous keys and non-string
-     * leaves are errors. A depth bound rejects recursive PHP arrays.
-     * @param array<array-key, mixed> $messages
+     * Flatten PHP arrays or native JSON object trees into dotted identifiers.
+     * Keep each resource's map grammar: JSON arrays and PHP objects are invalid.
+     * Ambiguous keys and non-string leaves fail; a depth bound rejects cycles.
+     *
+     * @param array<array-key, mixed>|\stdClass $messages
      * @return array<int|string, string>
      */
-    public static function flatten(array $messages): array
+    public static function flatten(array|\stdClass $messages): array
     {
         $result = [];
         self::walk($messages, '', $result, 0);
@@ -62,29 +64,43 @@ final class MessageMap
     }
 
     /**
-     * @param array<array-key, mixed> $messages
+     * @param array<array-key, mixed>|\stdClass $messages
      * @param array<int|string, string> $result
      */
-    private static function walk(array $messages, string $prefix, array &$result, int $depth): void
+    private static function walk(array|\stdClass $messages, string $prefix, array &$result, int $depth): void
     {
         if ($depth > 64) {
             throw new CatalogueException('Catalogue nesting limit exceeded.');
         }
+        $json = $messages instanceof \stdClass;
         foreach ($messages as $key => $value) {
             $key = (string) $key;
             if ($key === '' || str_starts_with($key, '.') || str_ends_with($key, '.') || str_contains($key, '..')) {
                 throw new CatalogueException('Invalid catalogue message identifier.');
             }
             $id = $prefix . $key;
-            if (is_array($value)) {
-                self::walk($value, $id . '.', $result, $depth + 1);
-            } elseif (!is_string($value)) {
-                throw new CatalogueException('Catalogue messages must be strings or nested maps.');
-            } elseif (array_key_exists($id, $result)) {
-                throw new CatalogueException('Duplicate flattened message identifier: ' . $id);
-            } else {
+            if (is_string($value)) {
+                if (array_key_exists($id, $result)) {
+                    throw new CatalogueException('Duplicate flattened message identifier: ' . $id);
+                }
                 $result[$id] = $value;
+                continue;
             }
+
+            if ($json) {
+                if ($value instanceof \stdClass) {
+                    self::walk($value, $id . '.', $result, $depth + 1);
+                    continue;
+                }
+                if (is_array($value)) {
+                    throw new CatalogueException('JSON catalogue arrays are not supported; use an object.');
+                }
+            } elseif (is_array($value)) {
+                self::walk($value, $id . '.', $result, $depth + 1);
+                continue;
+            }
+
+            throw new CatalogueException('Catalogue messages must be strings or nested maps.');
         }
     }
 }

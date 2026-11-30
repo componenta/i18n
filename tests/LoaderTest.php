@@ -888,3 +888,33 @@ it('reports a removed catalogue root as a failure and resumes loading when resto
         ->and($json->load($locale, 'missing'))->toBeNull()
         ->and($php->load($locale, 'missing'))->toBeNull();
 });
+
+
+it('preserves the separate map grammar of PHP and JSON resources', function () {
+    $locale = new Locale('en');
+    file_put_contents($this->root . '/en/messages.json', '{"nested":{"0":"Zero","01":"Leading","-0":"Negative zero","-1":"Negative","empty":""},"emptyMap":{}}');
+    file_put_contents($this->root . '/en/messages.php', '<?php return ["nested"=>[0=>"Zero","01"=>"Leading","-0"=>"Negative zero",-1=>"Negative","empty"=>""],"emptyMap"=>[]];');
+    $expected = [
+        'nested.0'=>'Zero', 'nested.01'=>'Leading', 'nested.-0'=>'Negative zero',
+        'nested.-1'=>'Negative', 'nested.empty'=>'',
+    ];
+
+    expect((new JsonMessageLoader($this->root))->load($locale,'messages'))->toBe($expected)
+        ->and((new PhpMessageLoader($this->root))->load($locale,'messages'))->toBe($expected);
+});
+
+it('rejects JSON arrays even when they are empty or nested in valid maps', function (string $contents) {
+    file_put_contents($this->root . '/en/messages.json', $contents);
+    expect(fn()=>(new JsonMessageLoader($this->root))->load(new Locale('en'),'messages'))
+        ->toThrow(CatalogueException::class,'JSON catalogue arrays are not supported');
+})->with([
+    ['{"empty":[]}'],
+    ['{"group":{"nested":[{"id":"message"}]}}'],
+    ['{"0":["zero","one"]}'],
+]);
+
+it('does not interpret PHP object values as nested JSON maps or convert them', function () {
+    file_put_contents($this->root . '/en/messages.php', '<?php return ["group" => (object)["id"=>"value"]];');
+    expect(fn()=>(new PhpMessageLoader($this->root))->load(new Locale('en'),'messages'))
+        ->toThrow(CatalogueException::class,'Catalogue messages must be strings or nested maps.');
+});
