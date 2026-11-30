@@ -98,3 +98,58 @@ it('rejects two exact plural selectors that are indistinguishable at ICU double 
         'other'=>'other',
     ]))->toThrow(FormattingException::class);
 });
+
+
+it('enforces the native ICU positional argument boundary for every builder', function (string $method) {
+    $cases = ['other'=>'Other'];
+    expect(IcuMessageBuilder::$method('32767', $cases))
+        ->toStartWith('{32767, ');
+    foreach (['32768', '99999999999999999999999999999999999'] as $argument) {
+        expect(fn()=>IcuMessageBuilder::$method($argument, $cases))
+            ->toThrow(FormattingException::class, 'Invalid ICU argument identifier.');
+    }
+})->with(['select','plural','ordinal']);
+
+it('accepts native ICU identifier lengths at the boundary and rejects longer identifiers', function () {
+    $maximum = str_repeat('a', 65535);
+    $oversized = $maximum . 'a';
+
+    expect(IcuMessageBuilder::select($maximum, ['other'=>'Other']))
+        ->toBe('{' . $maximum . ', select, other{Other}}')
+        ->and(IcuMessageBuilder::select('name', [$maximum=>'Value','other'=>'Other']))
+        ->toBe('{name, select, ' . $maximum . '{Value} other{Other}}');
+
+    expect(fn()=>IcuMessageBuilder::select($oversized, ['other'=>'Other']))
+        ->toThrow(FormattingException::class,'Invalid ICU argument identifier.');
+    expect(fn()=>IcuMessageBuilder::select('name', [$oversized=>'Value','other'=>'Other']))
+        ->toThrow(FormattingException::class,'Invalid ICU select selector.');
+});
+
+it('limits the complete decimal literal of an exact selector, including its sign', function (string $sign) {
+    $number = $sign . '0.' . str_repeat('0', 124 - strlen($sign)) . '1';
+    $oversized = $number . '1';
+    expect(strlen($number))->toBe(127);
+    expect(IcuMessageBuilder::plural('n', ['='.$number=>'Value','other'=>'Other']))
+        ->toBe('{n, plural, =' . $number . '{Value} other{Other}}');
+    expect(fn()=>IcuMessageBuilder::plural('n', ['='.$oversized=>'Value','other'=>'Other']))
+        ->toThrow(FormattingException::class,'Invalid ICU plural selector.');
+})->with(['','-']);
+
+it('compiles generated patterns at the native identifier and numeric literal limits', function () {
+    $formatter = new IcuMessageFormatter(0);
+    $locale = new Locale('en');
+    $identifier = str_repeat('a', 65535);
+    $number = '0.' . str_repeat('0', 124) . '1';
+
+    foreach ([
+        IcuMessageBuilder::plural('32767',['other'=>'#']),
+        IcuMessageBuilder::select($identifier,['other'=>'Other']),
+        IcuMessageBuilder::select('n',[$identifier=>'Value','other'=>'Other']),
+        IcuMessageBuilder::plural('n',['='.$number=>'Value','other'=>'Other']),
+    ] as $pattern) {
+        $formatter->validate($pattern,$locale);
+    }
+
+    expect($formatter->format(IcuMessageBuilder::select('0',['yes'=>'Yes','other'=>'Other']), [0=>'yes'],$locale))
+        ->toBe('Yes');
+})->skip(!extension_loaded('intl'), 'Requires native ICU');

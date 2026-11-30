@@ -11,6 +11,12 @@ namespace Componenta\I18n;
  */
 final class IcuMessageBuilder
 {
+    // ICU MessagePattern uses a 16-bit part length and a signed 16-bit
+    // positional argument number. Its decimal parser has a 128-byte buffer.
+    private const int MAX_IDENTIFIER_LENGTH = 65535;
+    private const int MAX_ARGUMENT_NUMBER = 32767;
+    private const int MAX_NUMBER_LENGTH = 127;
+
     /** @param array<int|string, string> $cases */
     public static function select(string $argument, array $cases): string
     {
@@ -32,7 +38,9 @@ final class IcuMessageBuilder
     /** @param array<int|string, mixed> $cases */
     private static function build(string $argument, string $type, array $cases, int $offset): string
     {
-        if (preg_match('/\A(?:[A-Za-z_][A-Za-z0-9_]*|0|[1-9][0-9]*)\z/D', $argument) !== 1) {
+        if (strlen($argument) > self::MAX_IDENTIFIER_LENGTH
+            || preg_match('/\A(?:[A-Za-z_][A-Za-z0-9_]*|0|[1-9][0-9]*)\z/D', $argument) !== 1
+            || (is_numeric($argument) && (int) $argument > self::MAX_ARGUMENT_NUMBER)) {
             throw new FormattingException('Invalid ICU argument identifier.');
         }
         if ($offset < 0) {
@@ -50,11 +58,13 @@ final class IcuMessageBuilder
             }
             $selector = (string) $selector;
             if ($type === 'select') {
-                if (preg_match('/\A[A-Za-z0-9_]+\z/D', $selector) !== 1) {
+                if (strlen($selector) > self::MAX_IDENTIFIER_LENGTH
+                    || preg_match('/\A[A-Za-z0-9_]+\z/D', $selector) !== 1) {
                     throw new FormattingException('Invalid ICU select selector.');
                 }
             } elseif (!in_array($selector, ['zero', 'one', 'two', 'few', 'many', 'other'], true)) {
-                if (preg_match('/\A=-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\z/D', $selector) !== 1) {
+                if (strlen($selector) - 1 > self::MAX_NUMBER_LENGTH
+                    || preg_match('/\A=-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\z/D', $selector) !== 1) {
                     throw new FormattingException('Invalid ICU plural selector.');
                 }
                 $number = (float) substr($selector, 1);
