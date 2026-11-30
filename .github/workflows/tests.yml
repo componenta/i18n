@@ -58,7 +58,7 @@ jobs:
         id: mutation-control
         shell: pwsh
         run: |
-          $output = (& php vendor/bin/pest --mutate --everything --path=src/Translator.php --mutators=TrueToFalse --no-cache 2>&1 | Out-String)
+          $output = (& php vendor/bin/pest --mutate --everything --path=src/Translator.php --mutator=TrueToFalse --no-cache 2>&1 | Out-String)
           $code = $LASTEXITCODE
           Write-Host $output
           if ($code -ne 0 -or $output -notmatch '2 untested,') {
@@ -67,6 +67,8 @@ jobs:
           } else {
             "usable=true" >> $env:GITHUB_OUTPUT
           }
+          # The control is diagnostic; a broken runner does not fail the ordinary suite.
+          exit 0
       - if: steps.mutation-control.outputs.usable == 'true'
         run: composer mutate:paths
 
