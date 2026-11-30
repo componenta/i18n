@@ -22,7 +22,14 @@ final readonly class JsonMessageLoader implements MessageLoaderInterface
         if ($file === null) {
             return null;
         }
-        $contents = @file_get_contents($file);
+        set_error_handler(static function (int $severity, string $message): never {
+            throw new CatalogueException('Failed to read JSON catalogue.', previous: new \ErrorException($message, 0, $severity));
+        }, E_WARNING);
+        try {
+            $contents = file_get_contents($file);
+        } finally {
+            restore_error_handler();
+        }
         if ($contents === false) {
             throw new CatalogueException('Failed to read JSON catalogue.');
         }

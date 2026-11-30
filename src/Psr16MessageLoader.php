@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\I18n;
 
 use Psr\SimpleCache\CacheInterface;
+use Psr\SimpleCache\CacheException;
 
 /** Persistent cache of successful resources. Namespace must identify source and deployment revision. */
 final readonly class Psr16MessageLoader implements MessageLoaderInterface
@@ -23,20 +24,32 @@ final readonly class Psr16MessageLoader implements MessageLoaderInterface
     public function load(Locale $locale, string $domain): ?array
     {
         $key = $this->key($locale, $domain);
-        $cached = $this->cache->get($key);
+        try {
+            $cached = $this->cache->get($key);
+        } catch (CacheException $error) {
+            throw new CatalogueException('Catalogue cache read failed.', previous: $error);
+        }
         if (is_array($cached) && array_all($cached, is_string(...))) {
             return $cached;
         }
         $messages = $this->loader->load($locale, $domain);
         if ($messages !== null) {
-            $this->cache->set($key, $messages, $this->ttl);
+            try {
+                $this->cache->set($key, $messages, $this->ttl);
+            } catch (CacheException $error) {
+                throw new CatalogueException('Catalogue cache write failed.', previous: $error);
+            }
         }
         return $messages;
     }
 
     public function invalidate(Locale $locale, string $domain): bool
     {
-        return $this->cache->delete($this->key($locale, $domain));
+        try {
+            return $this->cache->delete($this->key($locale, $domain));
+        } catch (CacheException $error) {
+            throw new CatalogueException('Catalogue cache invalidation failed.', previous: $error);
+        }
     }
 
     private function key(Locale $locale, string $domain): string

@@ -50,3 +50,14 @@ it('does not recursively substitute injected parameters or conceal missing param
     expect($formatter->format('{name} {0}', ['name'=>'{0}',0=>'done'], $locale))->toBe('{0} done');
     expect(fn()=>$formatter->format('{absent}',[], $locale))->toThrow(FormattingException::class);
 });
+
+
+it('rejects invalid catalogue data instead of deferring failures until translation', function (array $messages) {
+    expect(fn()=>new ArrayMessageCatalogue($messages))->toThrow(\Componenta\I18n\CatalogueException::class);
+})->with([
+    [[12 => ['messages'=>['a'=>'A']]]],
+    [['en'=>false]],
+    [['en'=>['messages'=>true]]],
+    [['en'=>['messages'=>['a'=>42]]]],
+    [['en'=>['messages'=>['a'=>'A']], 'EN'=>['messages'=>['a'=>'B']]]],
+]);
