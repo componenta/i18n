@@ -13,9 +13,12 @@ final readonly class CataloguePath
 
     public function __construct(string $directory)
     {
+        if ($directory === '' || str_contains($directory, "\0")) {
+            throw new CatalogueException('Catalogue root must be a nonempty filesystem path.');
+        }
         $root = realpath($directory);
-        if ($root === false || !is_dir($root)) {
-            throw new CatalogueException('Catalogue root must be an existing directory.');
+        if ($root === false || !self::accessibleDirectory($root)) {
+            throw new CatalogueException('Catalogue root must be an accessible existing directory.');
         }
         $this->root = rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
     }
@@ -25,6 +28,15 @@ final readonly class CataloguePath
         if (preg_match('/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z/D', $domain) !== 1
             || str_contains($domain, '..')) {
             throw new CatalogueException('Invalid file catalogue domain.');
+        }
+
+        // A valid language tag can exceed filesystem component limits. That
+        // is a configuration error here, not an absent translation.
+        if (strlen($locale->tag) > 255) {
+            throw new CatalogueException('Locale tag is too long for a file catalogue.');
+        }
+        if (!self::accessibleDirectory($this->root)) {
+            throw new CatalogueException('Catalogue root is no longer accessible.');
         }
 
         $directory = $this->root . $locale->tag;
@@ -37,7 +49,7 @@ final readonly class CataloguePath
             }
             return null;
         }
-        if (!$this->inside($parent) || !is_dir($parent) || !is_readable($parent)) {
+        if (!$this->inside($parent) || !self::accessibleDirectory($parent)) {
             throw new CatalogueException('Catalogue locale directory is inaccessible or outside the root.');
         }
         $resolved = realpath($file);
@@ -51,6 +63,12 @@ final readonly class CataloguePath
             throw new CatalogueException('Catalogue file is inaccessible or outside the root.');
         }
         return $resolved;
+    }
+
+    private static function accessibleDirectory(string $path): bool
+    {
+        return is_dir($path) && is_readable($path)
+            && (PHP_OS_FAMILY === 'Windows' || is_executable($path));
     }
 
     private function inside(string $path): bool

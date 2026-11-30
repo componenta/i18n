@@ -108,3 +108,84 @@ it('composes independent catalogue snapshots', function () {
     $result['id'] = 'external';
     expect($source->value)->toBe('modified');
 });
+
+
+it('requires an explicit accessible catalogue root', function (string $path) {
+    expect(fn()=>new JsonMessageLoader($path))->toThrow(CatalogueException::class)
+        ->and(fn()=>new PhpMessageLoader($path))->toThrow(CatalogueException::class);
+})->with(['', "invalid\0root"]);
+
+it('rejects a regular file as a catalogue root', function () {
+    file_put_contents($this->root . '/file', 'not a directory');
+
+    expect(fn()=>new JsonMessageLoader($this->root . '/file'))->toThrow(CatalogueException::class);
+});
+
+it('distinguishes an invalid locale directory from a missing one', function () {
+    file_put_contents($this->root . '/fr', 'not a directory');
+    $loader = new JsonMessageLoader($this->root);
+
+    expect($loader->load(new Locale('de'), 'messages'))->toBeNull()
+        ->and(fn()=>$loader->load(new Locale('fr'), 'messages'))->toThrow(CatalogueException::class);
+});
+
+it('rejects an overlong locale filesystem component without limiting language tags globally', function () {
+    $locale = new Locale('en-x-' . implode('-', array_fill(0, 40, 'abcdefgh')));
+    $loader = new JsonMessageLoader($this->root);
+
+    expect(fn()=>$loader->load($locale, 'messages'))->toThrow(CatalogueException::class);
+});
+
+it('rejects a dangling locale directory or catalogue symlink', function () {
+    if (!symlink($this->root . '/absent', $this->root . '/fr')
+        || !symlink($this->root . '/absent.json', $this->root . '/en/messages.json')) {
+        $this->markTestSkipped('Symlinks unavailable');
+    }
+    $loader = new JsonMessageLoader($this->root);
+
+    expect(fn()=>$loader->load(new Locale('fr'),'messages'))->toThrow(CatalogueException::class)
+        ->and(fn()=>$loader->load(new Locale('en'),'messages'))->toThrow(CatalogueException::class);
+});
+
+it('rejects a locale directory symlink to an external root', function () {
+    $outside = $this->root . '-outside';
+    mkdir($outside);
+    try {
+        if (!symlink($outside, $this->root . '/fr')) {
+            $this->markTestSkipped('Symlinks unavailable');
+        }
+        expect(fn()=>(new JsonMessageLoader($this->root))->load(new Locale('fr'), 'messages'))->toThrow(CatalogueException::class);
+    } finally {
+        rmdir($outside);
+    }
+});
+
+it('reports an executable PHP resource returning the wrong type', function () {
+    file_put_contents($this->root . '/en/messages.php', '<?php return 12;');
+
+    expect(fn()=>(new PhpMessageLoader($this->root))->load(new Locale('en'), 'messages'))->toThrow(CatalogueException::class);
+});
+
+it('retains the cause when a trusted PHP resource fails', function () {
+    file_put_contents($this->root . '/en/messages.php', '<?php throw new \RuntimeException("resource failed");');
+
+    try {
+        (new PhpMessageLoader($this->root))->load(new Locale('en'), 'messages');
+        test()->fail('Expected a catalogue exception');
+    } catch (CatalogueException $error) {
+        expect($error->getPrevious())->toBeInstanceOf(RuntimeException::class)
+            ->and($error->getPrevious()->getMessage())->toBe('resource failed');
+    }
+});
+
+it('rejects recursively referenced PHP dictionaries', function () {
+    file_put_contents($this->root . '/en/messages.php', '<?php $messages = []; $messages["self"] = &$messages; return $messages;');
+
+    expect(fn()=>(new PhpMessageLoader($this->root))->load(new Locale('en'), 'messages'))->toThrow(CatalogueException::class);
+});
+
+it('rejects ambiguous or empty segments in file-based message identifiers', function (string $json) {
+    file_put_contents($this->root . '/en/messages.json', $json);
+
+    expect(fn()=>(new JsonMessageLoader($this->root))->load(new Locale('en'), 'messages'))->toThrow(CatalogueException::class);
+})->with(['{"":"x"}','{".name":"x"}','{"name.":"x"}','{"a..b":"x"}']);
