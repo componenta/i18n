@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\I18n;
 
+use Componenta\I18n\Internal\LanguageRangeLookup;
+
 /** RFC 4647 lookup-style truncation followed by configured defaults. */
 final readonly class LocaleFallback implements LocaleFallbackInterface
 {
@@ -19,21 +21,19 @@ final readonly class LocaleFallback implements LocaleFallbackInterface
     {
         $seen = [$locale->tag => true];
         foreach ([$locale, ...$this->defaults] as $candidate) {
-            $parts = explode('-', $candidate->tag);
-            while ($parts !== []) {
-                $tag = implode('-', $parts);
+            if (!isset($seen[$candidate->tag])) {
+                $seen[$candidate->tag] = true;
+                yield $candidate;
+            }
+            foreach (LanguageRangeLookup::parents($candidate->tag) as $tag) {
                 try {
                     $next = new Locale($tag);
                 } catch (InvalidLocaleException) {
-                    $next = null;
+                    continue;
                 }
-                if ($next !== null && !isset($seen[$next->tag])) {
+                if (!isset($seen[$next->tag])) {
                     $seen[$next->tag] = true;
                     yield $next;
-                }
-                array_pop($parts);
-                if ($parts !== [] && strlen((string) end($parts)) === 1) {
-                    array_pop($parts);
                 }
             }
         }

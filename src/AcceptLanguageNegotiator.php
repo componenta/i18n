@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Componenta\I18n;
 
+use Componenta\I18n\Internal\LanguageRangeLookup;
+
 /**
  * Negotiates a single supported language from an HTTP Accept-Language value.
- * Basic ranges and quality weights follow RFC 9110; progressively shorter
- * ranges are considered as a lookup fallback (RFC 4647).
+ * HTTP basic filtering and quality weights with exact parent-tag fallback.
+ * Unlike a pure RFC 4647 lookup, explicit ranges may match longer tags.
  */
 final readonly class AcceptLanguageNegotiator
 {
@@ -28,6 +30,7 @@ final readonly class AcceptLanguageNegotiator
      * Ignore malformed list members; reject oversized fields. Equal qualities
      * preserve client order, then server order; exact matches precede prefixes.
      * Specific explicit ranges override broader ranges, including exclusions.
+     * An inferred parent must match exactly; never infer a sibling script or region.
      */
     public function negotiate(string $header): ?Locale
     {
@@ -37,17 +40,19 @@ final readonly class AcceptLanguageNegotiator
         $ranges = $this->parse($header);
         arsort($ranges, SORT_NUMERIC);
 
-        // Determine the controlling explicit range for each supported language.
+        // Find the longest explicitly listed prefix for each supported tag.
         $direct = [];
         foreach ($this->supported as $tag => $locale) {
-            $best = null;
-            foreach ($ranges as $range => $quality) {
-                if ($range !== '*' && self::matches($tag, $range)
-                    && ($best === null || strlen($range) > strlen($best))) {
-                    $best = $range;
+            $prefix = $tag;
+            while (!isset($ranges[$prefix])) {
+                $separator = strrpos($prefix, '-');
+                if ($separator === false) {
+                    $prefix = '';
+                    break;
                 }
+                $prefix = substr($prefix, 0, $separator);
             }
-            $direct[$tag] = $best;
+            $direct[$tag] = $prefix === '' ? null : $prefix;
         }
 
         foreach ($ranges as $range => $quality) {
@@ -62,32 +67,26 @@ final readonly class AcceptLanguageNegotiator
                 }
                 continue;
             }
-            $parts = explode('-', $range);
-            while ($parts !== []) {
-                $candidate = implode('-', $parts);
-                $fallback = $candidate !== $range;
-                // Exact match first, then prefix in server order.
-                foreach ([$candidate, ...array_keys($this->supported)] as $tag) {
-                    if (!isset($this->supported[$tag]) || !self::matches($tag, $candidate)) {
-                        continue;
-                    }
-                    if ($direct[$tag] === $range
-                        || ($fallback && $direct[$tag] === null && ($ranges['*'] ?? 1) > 0)) {
-                        return $this->supported[$tag];
-                    }
+            // Exact explicit match first, then explicitly matched descendants.
+            if (isset($this->supported[$range]) && $direct[$range] === $range) {
+                return $this->supported[$range];
+            }
+            foreach ($this->supported as $tag => $locale) {
+                if ($direct[$tag] === $range) {
+                    return $locale;
                 }
-                array_pop($parts);
-                if ($parts !== [] && strlen((string) end($parts)) === 1) {
-                    array_pop($parts);
+            }
+
+            // RFC 4647-style parent fallback, not prefix filtering again.
+            foreach (LanguageRangeLookup::parents($range) as $candidate) {
+                if (isset($this->supported[$candidate])
+                    && $direct[$candidate] === null
+                    && ($ranges['*'] ?? 1) > 0) {
+                    return $this->supported[$candidate];
                 }
             }
         }
         return null;
-    }
-
-    private static function matches(string $tag, string $range): bool
-    {
-        return $tag === $range || str_starts_with($tag, $range . '-');
     }
 
     /** @return array<string, int> Integer weights from 0 to 1000. */
