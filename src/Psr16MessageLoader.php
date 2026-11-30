@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Componenta\I18n;
+
+use Psr\SimpleCache\CacheInterface;
+
+/** Persistent cache of successful resources. Namespace must identify source and deployment revision. */
+final readonly class Psr16MessageLoader implements MessageLoaderInterface
+{
+    public function __construct(
+        private MessageLoaderInterface $loader,
+        private CacheInterface $cache,
+        private string $namespace,
+        private ?int $ttl = 3600,
+    ) {
+        if ($namespace === '' || ($ttl !== null && $ttl < 1)) {
+            throw new \InvalidArgumentException('Expected a namespace and positive TTL or null.');
+        }
+    }
+
+    public function load(Locale $locale, string $domain): ?array
+    {
+        $key = $this->key($locale, $domain);
+        $cached = $this->cache->get($key);
+        if (is_array($cached) && array_all($cached, is_string(...))) {
+            return $cached;
+        }
+        $messages = $this->loader->load($locale, $domain);
+        if ($messages !== null) {
+            $this->cache->set($key, $messages, $this->ttl);
+        }
+        return $messages;
+    }
+
+    public function invalidate(Locale $locale, string $domain): bool
+    {
+        return $this->cache->delete($this->key($locale, $domain));
+    }
+
+    private function key(Locale $locale, string $domain): string
+    {
+        return hash('sha256', strlen($this->namespace) . ':' . $this->namespace . ':' . $locale->tag . ':' . $domain);
+    }
+}

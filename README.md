@@ -22,3 +22,9 @@ SimpleMessageFormatter performs a single pass over named/positional placeholders
 CompositeMessageCatalogue searches each catalogue in priority order per message, not per entire resource.
 
 Development: composer install; composer test; composer analyse. No backward-compatibility guarantee with Bermuda.
+
+## File catalogues
+
+JsonMessageLoader and PhpMessageLoader read locale/domain.json or locale/domain.php under an existing root. Use canonical BCP 47 directory names such as en-US. Nested dictionaries flatten to dot-separated IDs; duplicate flattened keys and non-string leaves fail. PHP files are executable and must be trusted. Keep catalogue roots deployment-controlled and immutable during reads; path checks do not defend against concurrent malicious filesystem rewrites.
+
+Wrap a loader in LoaderMessageCatalogue to use it with Translator. CompositeMessageLoader merges resources in priority order. MemoizingMessageLoader has a bounded per-instance LRU (including misses); invalidate or clear on catalogue updates. Psr16MessageLoader caches only found resources and uses a source/deployment-specific namespace; invalidation affects a single key, never the whole shared cache. Cache read/write exceptions propagate, and false cache writes do not prevent a successful translation.

@@ -4,7 +4,8 @@
     "type": "library",
     "license": "MIT",
     "require": {
-        "php": "^8.5"
+        "php": "^8.5",
+        "psr/simple-cache": "^3.0"
     },
     "require-dev": {
         "pestphp/pest": "^4.0",
