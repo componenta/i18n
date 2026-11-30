@@ -34,10 +34,14 @@ final readonly class AcceptLanguageNegotiator
      */
     public function negotiate(string $header): ?Locale
     {
-        if (strlen($header) > 8192 || str_contains($header, "\r") || str_contains($header, "\n")) {
+        $headerLength = strlen($header);
+        if ($headerLength > 8192 || str_contains($header, "\r") || str_contains($header, "\n")) {
             return null;
         }
         $ranges = $this->parse($header);
+        if ($ranges === []) {
+            return null;
+        }
         arsort($ranges, SORT_NUMERIC);
 
         // Find the longest explicitly listed prefix for each supported tag.
@@ -46,6 +50,13 @@ final readonly class AcceptLanguageNegotiator
         $firstUnmatched = null;
         foreach ($this->supported as $tag => $locale) {
             $prefix = $tag;
+            $tagLength = strlen($tag);
+            if ($tagLength > $headerLength) {
+                // No explicit range can be longer than the entire header.
+                // Skip oversized prefixes at a complete subtag boundary.
+                $separator = strrpos($tag, '-', $headerLength - $tagLength);
+                $prefix = $separator === false ? '' : substr($tag, 0, $separator);
+            }
             while (!isset($ranges[$prefix])) {
                 $separator = strrpos($prefix, '-');
                 if ($separator === false) {

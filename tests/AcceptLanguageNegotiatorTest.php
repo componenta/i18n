@@ -149,3 +149,33 @@ it('agrees with exhaustive preference matching for generated valid headers', fun
         expect($actual === null ? null : strtolower($actual->tag))->toBe($oracle($tags,$preferences), "header: $header");
     }
 });
+
+
+it('matches only complete subtags when a supported tag exceeds the header length', function (string $header, string $supportedTag, bool $matches) {
+    $supported = new Locale($supportedTag);
+    $negotiator = new AcceptLanguageNegotiator($supported);
+
+    expect($negotiator->negotiate($header))->toBe($matches ? $supported : null);
+})->with([
+    ['en','en-US',true],
+    ['e','en-US',false],
+    ['en-U','en-US',false],
+    ['en-x-abc','en-x-abcdef',false],
+    ['en-x-abc','en-x-abc-def',true],
+    ['abc','abcdef',false],
+    ['en-x','en-x-private',true],
+    ['*','en-x-private',true],
+]);
+
+it('preserves preference ordering and exclusions for supported tags much longer than an HTTP header', function () {
+    $long = new Locale('en-x' . str_repeat('-abcdefgh', 3000));
+    $french = new Locale('fr');
+    $negotiator = new AcceptLanguageNegotiator($long, $french);
+
+    expect($negotiator->negotiate('en, fr;q=0.8'))->toBe($long)
+        ->and($negotiator->negotiate('en-x-abcdefgh'))->toBe($long)
+        ->and($negotiator->negotiate('en;q=0, *'))->toBe($french)
+        ->and($negotiator->negotiate('en-x-abcdef;q=0, fr;q=0.5'))->toBe($french)
+        ->and($negotiator->negotiate(''))->toBeNull()
+        ->and($negotiator->negotiate('en_US'))->toBeNull();
+});

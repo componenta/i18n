@@ -15,6 +15,7 @@ final class NegotiationBench
     private AcceptLanguageNegotiator $small;
     private AcceptLanguageNegotiator $large;
     private string $header;
+    private AcceptLanguageNegotiator $long;
 
     public function setUp(): void
     {
@@ -26,6 +27,7 @@ final class NegotiationBench
             $ranges[] = sprintf('zz-x-l%03d',$i);
         }
         $this->large = new AcceptLanguageNegotiator(...$locales);
+        $this->long = new AcceptLanguageNegotiator(new Locale('en-x' . str_repeat('-abcdefgh', 3000)), new Locale('fr'));
         $this->header = implode(', ', $ranges) . ', fr;q=0.9, en;q=0.8';
     }
 
@@ -37,5 +39,9 @@ final class NegotiationBench
     public function benchLargePreferenceList(): void
     {
         $this->large->negotiate($this->header);
+    }
+    public function benchLongSupportedTag(): void
+    {
+        $this->long->negotiate('en, fr;q=0.8');
     }
 }
