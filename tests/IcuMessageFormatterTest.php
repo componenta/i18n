@@ -269,27 +269,49 @@ it('maps user conversion failures to the formatting exception and remains usable
 })->skip(!extension_loaded('intl'), 'Requires native ICU');
 
 
-it('preserves the formatting exception contract when intl warnings become exceptions', function () {
+it('keeps application intl settings intact when compilation fails', function () {
     $previousLevel = ini_get('intl.error_level');
     $previousExceptions = ini_get('intl.use_exceptions');
     ini_set('intl.error_level', (string) E_WARNING);
     ini_set('intl.use_exceptions', '0');
-    $cause = new ErrorException('Application converted the native warning into an exception');
+
+    try {
+        $locale = new Locale('en-x' . str_repeat('-abcdefgh', 60));
+        $formatter = new IcuMessageFormatter();
+        expect(fn()=>$formatter->validate('Hello',$locale))->toThrow(FormattingException::class)
+            ->and(ini_get('intl.error_level'))->toBe((string)E_WARNING)
+            ->and(ini_get('intl.use_exceptions'))->toBe('0')
+            ->and($formatter->format('Hello',[],new Locale('en')))->toBe('Hello');
+    } finally {
+        if ($previousLevel !== false) {
+            ini_set('intl.error_level', $previousLevel);
+        }
+        if ($previousExceptions !== false) {
+            ini_set('intl.use_exceptions', $previousExceptions);
+        }
+    }
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+it('preserves the formatting exception contract when native format warnings become exceptions', function () {
+    $previousLevel = ini_get('intl.error_level');
+    $previousExceptions = ini_get('intl.use_exceptions');
+    ini_set('intl.error_level', (string) E_WARNING);
+    ini_set('intl.use_exceptions', '0');
+    $cause = new ErrorException('Application converted a native warning into an exception');
     set_error_handler(static function () use ($cause): never {
         throw $cause;
     }, E_WARNING);
 
     try {
-        // The tag is valid BCP 47, but longer than PHP's native ICU locale buffer.
-        $locale = new Locale('en-x' . str_repeat('-abcdefgh', 60));
+        $locale = new Locale('en');
         $formatter = new IcuMessageFormatter();
         try {
-            $formatter->validate('Hello', $locale);
+            $formatter->format('Hello {name}', ['name'=>"\xff"], $locale);
             test()->fail('Expected a formatting exception');
         } catch (FormattingException $error) {
             expect($error->getPrevious())->toBe($cause);
         }
-        expect($formatter->format('Hello', [], new Locale('en')))->toBe('Hello');
+        expect($formatter->format('Hello {name}', ['name'=>'Ada'], $locale))->toBe('Hello Ada');
     } finally {
         restore_error_handler();
         if ($previousLevel !== false) {
