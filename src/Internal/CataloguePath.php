@@ -106,27 +106,16 @@ final readonly class CataloguePath
      */
     private static function canonicalPath(string $path): string|false
     {
-        $resolved = realpath($path);
-        if ($resolved === false || PHP_OS_FAMILY !== 'Windows') {
-            return $resolved;
+        if (PHP_OS_FAMILY !== 'Windows') {
+            return realpath($path);
         }
 
-        for ($i = 0; $i < 64; ++$i) {
-            $resolved = str_replace('/', DIRECTORY_SEPARATOR, $resolved);
+        return StablePathResolver::resolve($path, static function (string $candidate): string|false {
             // PHP can cache a partially resolved Windows pathname.
             clearstatcache(true);
-            $next = realpath($resolved);
-            if ($next === false) {
-                throw new CatalogueException('Cannot fully resolve catalogue filesystem path.');
-            }
-            $next = str_replace('/', DIRECTORY_SEPARATOR, $next);
-            if ($next === $resolved) {
-                return $next;
-            }
-            $resolved = $next;
-        }
-
-        throw new CatalogueException('Catalogue filesystem path resolution did not converge.');
+            $resolved = realpath($candidate);
+            return $resolved === false ? false : str_replace('/', DIRECTORY_SEPARATOR, $resolved);
+        });
     }
 
     private static function accessibleDirectory(string $path): bool
