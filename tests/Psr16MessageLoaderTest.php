@@ -88,3 +88,48 @@ it('maps cache failures into the catalogue exception contract', function () {
         expect($exception->getPrevious())->toBe($error);
     }
 });
+
+
+it('reloads from its source when a cache entry is malformed', function () {
+    $cache = $this->createMock(CacheInterface::class);
+    $cache->expects($this->once())->method('get')->willReturn(['a'=>42]);
+    $cache->expects($this->once())->method('set')->with($this->isType('string'), ['a'=>'valid'], 60)->willReturn(true);
+    $source = $this->createStub(MessageLoaderInterface::class);
+    $source->method('load')->willReturn(['a'=>'valid']);
+
+    expect((new Psr16MessageLoader($source, $cache, 'test', 60))->load(new Locale('en'), 'messages'))->toBe(['a'=>'valid']);
+});
+
+it('returns valid source messages even when cache persistence fails without an exception', function () {
+    $source = $this->createStub(MessageLoaderInterface::class);
+    $source->method('load')->willReturn(['a'=>'A']);
+    $cache = $this->createStub(CacheInterface::class);
+    $cache->method('get')->willReturn(null);
+    $cache->method('set')->willReturn(false);
+
+    expect((new Psr16MessageLoader($source, $cache, 'test'))->load(new Locale('en'), 'messages'))->toBe(['a'=>'A']);
+});
+
+it('does not hide exceptions during cache writes or invalidation', function (string $method) {
+    $source = $this->createStub(MessageLoaderInterface::class);
+    $source->method('load')->willReturn(['a'=>'A']);
+    $cache = $this->createStub(CacheInterface::class);
+    $cache->method('get')->willReturn(null);
+    $cause = new class('Backend unavailable') extends RuntimeException implements CacheException {};
+    $cache->method($method)->willThrowException($cause);
+    $loader = new Psr16MessageLoader($source, $cache, 'test');
+    try {
+        if ($method === 'set') {
+            $loader->load(new Locale('en'), 'messages');
+        } else {
+            $loader->invalidate(new Locale('en'), 'messages');
+        }
+        test()->fail('Expected catalogue exception');
+    } catch (CatalogueException $error) {
+        expect($error->getPrevious())->toBe($cause);
+    }
+})->with(['set','delete']);
+
+it('requires a nonempty namespace and a positive or unspecified ttl', function (string $namespace, ?int $ttl) {
+    expect(fn()=>new Psr16MessageLoader($this->createStub(MessageLoaderInterface::class), memoryPsrCache(), $namespace, $ttl))->toThrow(InvalidArgumentException::class);
+})->with([['',1],['test',0],['test',-1]]);

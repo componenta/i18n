@@ -189,3 +189,22 @@ it('rejects ambiguous or empty segments in file-based message identifiers', func
 
     expect(fn()=>(new JsonMessageLoader($this->root))->load(new Locale('en'), 'messages'))->toThrow(CatalogueException::class);
 })->with(['{"":"x"}','{".name":"x"}','{"name.":"x"}','{"a..b":"x"}']);
+
+
+it('clears the in-process catalogue cache without modifying its source', function () {
+    $source = new class implements MessageLoaderInterface {
+        public string $value = 'before';
+        public function load(Locale $locale, string $domain): ?array { return ['id'=>$this->value]; }
+    };
+    $cache = new MemoizingMessageLoader($source, 2);
+    $locale = new Locale('en');
+    expect($cache->load($locale,'a'))->toBe(['id'=>'before']);
+    $source->value = 'after';
+    $cache->clear();
+
+    expect($cache->load($locale,'a'))->toBe(['id'=>'after']);
+});
+
+it('rejects invalid memoization capacity', function (int $capacity) {
+    expect(fn()=>new MemoizingMessageLoader($this->createStub(MessageLoaderInterface::class), $capacity))->toThrow(InvalidArgumentException::class);
+})->with([0,-1]);

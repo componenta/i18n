@@ -35,3 +35,5 @@ jobs:
         run: composer coverage
       - if: matrix.mode == 'intl'
         run: composer bench
+      - if: matrix.mode == 'intl'
+        run: composer mutate

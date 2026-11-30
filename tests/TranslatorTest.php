@@ -61,3 +61,54 @@ it('rejects invalid catalogue data instead of deferring failures until translati
     [['en'=>['messages'=>['a'=>42]]]],
     [['en'=>['messages'=>['a'=>'A']], 'EN'=>['messages'=>['a'=>'B']]]],
 ]);
+
+
+it('does not repeat lookups when an external fallback resolver emits duplicate locales', function () {
+    $locale = new Locale('en-US');
+    $parent = new Locale('en');
+    $fallback = new class($locale, $parent) implements \Componenta\I18n\LocaleFallbackInterface {
+        public function __construct(private Locale $locale, private Locale $parent) {}
+        public function resolve(Locale $locale): iterable {
+            yield $this->locale;
+            yield $this->parent;
+            yield $this->parent;
+        }
+    };
+    $catalogue = $this->createMock(\Componenta\I18n\MessageCatalogueInterface::class);
+    $catalogue->expects($this->exactly(2))->method('find')->willReturn(null);
+    $translator = new Translator($catalogue, new SimpleMessageFormatter(), $locale, $fallback);
+
+    expect($translator->translate('missing'))->toBe('missing');
+});
+
+it('does not fall back when a catalogue fails rather than reporting absence', function () {
+    $cause = new \Componenta\I18n\CatalogueException('Unreadable catalogue');
+    $catalogue = $this->createMock(\Componenta\I18n\MessageCatalogueInterface::class);
+    $catalogue->expects($this->once())->method('find')->willThrowException($cause);
+    $translator = new Translator($catalogue, new SimpleMessageFormatter(), new Locale('en-US'));
+
+    try {
+        $translator->translate('id');
+        test()->fail('Expected catalogue failure');
+    } catch (\Componenta\I18n\CatalogueException $error) {
+        expect($error)->toBe($cause);
+    }
+});
+
+it('does not fall back when a present translation cannot be formatted', function () {
+    $catalogue = new ArrayMessageCatalogue([
+        'en-US'=>['messages'=>['id'=>'Hello {name}']],
+        'en'=>['messages'=>['id'=>'Hello']],
+    ]);
+    $translator = new Translator($catalogue, new SimpleMessageFormatter(), new Locale('en-US'));
+
+    expect(fn()=>$translator->translate('id'))->toThrow(FormattingException::class);
+});
+
+it('rejects non-stringable parameter values rather than coercing them', function (mixed $value) {
+    expect(fn()=>(new SimpleMessageFormatter())->format('{x}', ['x'=>$value], new Locale('en')))->toThrow(FormattingException::class);
+})->with([[['x']], [new stdClass()]]);
+
+it('distinguishes present falsy parameter values from missing ones', function () {
+    expect((new SimpleMessageFormatter())->format('{n}:{empty}:{false}:{null}', ['n'=>0,'empty'=>'','false'=>false,'null'=>null], new Locale('en')))->toBe('0:::');
+});

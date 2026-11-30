@@ -105,3 +105,15 @@ it('keeps cached and uncached date formatting equivalent after timezone changes'
         date_default_timezone_set($previous);
     }
 })->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+
+it('rejects a negative ICU cache capacity', function () {
+    expect(fn()=>new IcuMessageFormatter(-1))->toThrow(InvalidArgumentException::class);
+});
+
+it('rejects invalid UTF-8 arguments and preserves subsequent valid formatting', function () {
+    $formatter = new IcuMessageFormatter();
+    $locale = new Locale('en');
+    expect(fn()=>$formatter->format('Hello {name}', ['name'=>"\xff"], $locale))->toThrow(FormattingException::class);
+    expect($formatter->format('Hello {name}', ['name'=>'Ada'], $locale))->toBe('Hello Ada');
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
