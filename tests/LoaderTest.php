@@ -298,3 +298,87 @@ it('does not confuse repeated names in distinct objects or quoted syntax with du
         'left.x'=>'One','right.x'=>'Two','quoted'=>$text,0=>'Zero','01'=>'Leading zero',
     ]);
 });
+
+
+it('does not republish an old catalogue after its in-flight load was invalidated', function (bool $clearAll) {
+    $source = new class implements MessageLoaderInterface {
+        public string $value = 'old';
+        public bool $pause = true;
+
+        public function load(Locale $locale, string $domain): ?array {
+            $value = $this->value;
+            if ($this->pause) {
+                $this->pause = false;
+                Fiber::suspend();
+            }
+            return ['id'=>$value];
+        }
+    };
+    $cache = new MemoizingMessageLoader($source, 4);
+    $locale = new Locale('en');
+    $pending = new Fiber(fn()=>$cache->load($locale,'messages'));
+    $pending->start();
+    expect($pending->isSuspended())->toBeTrue();
+
+    $source->value = 'new';
+    if ($clearAll) {
+        $cache->clear();
+    } else {
+        $cache->invalidate($locale,'messages');
+    }
+    expect($cache->load($locale,'messages'))->toBe(['id'=>'new']);
+
+    $pending->resume();
+    expect($pending->getReturn())->toBe(['id'=>'old'])
+        ->and($cache->load($locale,'messages'))->toBe(['id'=>'new']);
+})->with([true,false]);
+
+it('keeps an invalidated in-flight miss from hiding a newly available catalogue', function () {
+    $source = new class implements MessageLoaderInterface {
+        public ?array $messages = null;
+        public bool $pause = true;
+
+        public function load(Locale $locale, string $domain): ?array {
+            $messages = $this->messages;
+            if ($this->pause) {
+                $this->pause = false;
+                Fiber::suspend();
+            }
+            return $messages;
+        }
+    };
+    $cache = new MemoizingMessageLoader($source);
+    $locale = new Locale('en');
+    $pending = new Fiber(fn()=>$cache->load($locale,'messages'));
+    $pending->start();
+
+    $source->messages = ['id'=>'available'];
+    $cache->invalidate($locale,'messages');
+    $pending->resume();
+
+    expect($pending->getReturn())->toBeNull()
+        ->and($cache->load($locale,'messages'))->toBe(['id'=>'available']);
+});
+
+it('does not overwrite a published snapshot with another overlapping source result', function () {
+    $source = new class implements MessageLoaderInterface {
+        public int $calls = 0;
+        public function load(Locale $locale, string $domain): ?array {
+            $call = ++$this->calls;
+            if ($call === 1) {
+                Fiber::suspend();
+            }
+            return ['id'=>(string)$call];
+        }
+    };
+    $cache = new MemoizingMessageLoader($source);
+    $locale = new Locale('en');
+    $pending = new Fiber(fn()=>$cache->load($locale,'messages'));
+    $pending->start();
+
+    expect($cache->load($locale,'messages'))->toBe(['id'=>'2']);
+    $pending->resume();
+
+    expect($pending->getReturn())->toBe(['id'=>'1'])
+        ->and($cache->load($locale,'messages'))->toBe(['id'=>'2']);
+});
