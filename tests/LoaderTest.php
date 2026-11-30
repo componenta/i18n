@@ -275,3 +275,26 @@ it('honors the documented default memoization bound', function () {
     $cache->load($locale,'128');
     expect($cache->load($locale,'1'))->toBe(['id'=>'130']);
 });
+
+
+it('rejects repeated raw JSON member names before they can be silently overwritten', function (string $json) {
+    file_put_contents($this->root . '/en/messages.json', $json);
+    expect(fn()=>(new JsonMessageLoader($this->root))->load(new Locale('en'),'messages'))->toThrow(CatalogueException::class, 'Duplicate JSON catalogue member');
+})->with([
+    'same member' => ['{"name":"first","name":"second"}'],
+    'escaped equivalent member' => ['{"a":"first","\u0061":"second"}'],
+    'escaped surrogate pair' => ['{"\ud83d\ude00":"first","😀":"second"}'],
+    'nested member' => ['{"group":{"x":"first","x":"second"}}'],
+    'previous invalid value cannot be hidden' => ['{"x":42,"x":"valid"}'],
+    'duplicate numeric member' => ['{"1":"first","1":"second"}'],
+    'escaped quote in member' => ['{"a\"b":"first","a\u0022b":"second"}'],
+]);
+
+it('does not confuse repeated names in distinct objects or quoted syntax with duplicate members', function () {
+    $text = '{}: "key": and backslash ' . chr(92);
+    $messages = ['left'=>['x'=>'One'],'right'=>['x'=>'Two'],'quoted'=>$text,'0'=>'Zero','01'=>'Leading zero'];
+    file_put_contents($this->root . '/en/messages.json', json_encode($messages, JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT));
+    expect((new JsonMessageLoader($this->root))->load(new Locale('en'),'messages'))->toBe([
+        'left.x'=>'One','right.x'=>'Two','quoted'=>$text,0=>'Zero','01'=>'Leading zero',
+    ]);
+});
