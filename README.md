@@ -28,3 +28,11 @@ Development: composer install; composer test; composer analyse. No backward-comp
 JsonMessageLoader and PhpMessageLoader read locale/domain.json or locale/domain.php under an existing root. Use canonical BCP 47 directory names such as en-US. Nested dictionaries flatten to dot-separated IDs; duplicate flattened keys and non-string leaves fail. PHP files are executable and must be trusted. Keep catalogue roots deployment-controlled and immutable during reads; path checks do not defend against concurrent malicious filesystem rewrites.
 
 Wrap a loader in LoaderMessageCatalogue to use it with Translator. CompositeMessageLoader merges resources in priority order. MemoizingMessageLoader has a bounded per-instance LRU (including misses); invalidate or clear on catalogue updates. Psr16MessageLoader caches only found resources and uses a source/deployment-specific namespace; invalidation affects a single key, never the whole shared cache. PSR cache exceptions are wrapped in CatalogueException, and false cache writes do not prevent a successful translation.
+
+## Language negotiation
+
+AcceptLanguageNegotiator accepts an ordered list of supported Locale values and negotiates a single value from a raw Accept-Language header. Malformed ranges are ignored; q=0 excludes a range, and more specific explicit ranges control overlapping matches. Explicit preferences take precedence over inferred fallback; wildcard may select an otherwise unmatched supported language. Equal weights preserve header order, then server order (exact first). No acceptable match returns null; the application decides whether to return its default or an HTTP error. Fields larger than 8192 bytes or containing CR/LF return null.
+
+This is a pure operation: it never reads superglobals, mutates a translator or emits headers. The HTTP integration should pass the resulting locale per request and set Content-Language and Vary when language affects the representation.
+
+References: RFC 5646 (language tags), RFC 4647 (language ranges and lookup), RFC 9110 sections 12.4.2 and 12.5.4 (weights and Accept-Language).
