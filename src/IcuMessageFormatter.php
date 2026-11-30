@@ -57,7 +57,7 @@ final class IcuMessageFormatter implements MessageFormatterInterface
     {
         try {
             return new \MessageFormatter($locale->tag, $message);
-        } catch (\IntlException|\ValueError|\TypeError $error) {
+        } catch (\IntlException $error) {
             throw new FormattingException('Invalid ICU message pattern.', previous: $error);
         }
     }

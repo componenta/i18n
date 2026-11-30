@@ -29,7 +29,7 @@ final class IcuMessageBuilder
         return self::build($argument, 'selectordinal', $cases, $offset);
     }
 
-    /** @param array<int|string, string> $cases */
+    /** @param array<int|string, mixed> $cases */
     private static function build(string $argument, string $type, array $cases, int $offset): string
     {
         if (preg_match('/\A(?:[A-Za-z_][A-Za-z0-9_]*|0|[1-9][0-9]*)\z/D', $argument) !== 1) {
@@ -45,6 +45,9 @@ final class IcuMessageBuilder
         $branches = [];
         $exact = [];
         foreach ($cases as $selector => $fragment) {
+            if (!is_string($fragment)) {
+                throw new FormattingException('ICU branch fragments must be strings.');
+            }
             $selector = (string) $selector;
             if ($type === 'select') {
                 if (preg_match('/\A[A-Za-z0-9_]+\z/D', $selector) !== 1) {

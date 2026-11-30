@@ -9,6 +9,7 @@
     },
     "require-dev": {
         "pestphp/pest": "^4.0",
+        "phpbench/phpbench": "^1.7",
         "phpstan/phpstan": "^2.1"
     },
     "suggest": {
@@ -20,13 +21,21 @@
         }
     },
     "scripts": {
-        "test": "pest",
-        "analyse": "phpstan analyse --no-progress"
+        "test": "@php vendor/bin/pest",
+        "analyse": "@php vendor/bin/phpstan analyse --no-progress",
+        "coverage": "@php vendor/bin/pest --coverage",
+        "mutate": "@php vendor/bin/pest --mutate --everything",
+        "bench": "@php vendor/bin/phpbench run --report=aggregate"
     },
     "config": {
         "allow-plugins": {
             "pestphp/pest-plugin": true
         },
         "sort-packages": true
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "1.0.x-dev"
+        }
     }
 }

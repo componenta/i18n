@@ -42,6 +42,7 @@ it('rejects invalid builder inputs rather than silently generating invalid synta
 })->with([
     fn()=>IcuMessageBuilder::select('bad,name',['other'=>'X']),
     fn()=>IcuMessageBuilder::select('name',['admin'=>'A']),
+    fn()=>IcuMessageBuilder::select('name',['other'=>42]),
     fn()=>IcuMessageBuilder::select('name',['a{b'=>'A','other'=>'X']),
     fn()=>IcuMessageBuilder::plural('count',['invalid'=>'A','other'=>'X']),
     fn()=>IcuMessageBuilder::plural('count',['other'=>'X'],-1),

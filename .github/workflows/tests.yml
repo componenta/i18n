@@ -4,15 +4,32 @@ permissions:
   contents: read
 jobs:
   tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: intl
+            extensions: intl
+          - mode: no-intl
+            extensions: ':intl'
     runs-on: ubuntu-latest
+    name: PHP 8.5 (${{ matrix.mode }})
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: intl
-          coverage: none
+          extensions: ${{ matrix.extensions }}
+          coverage: pcov
+      - if: matrix.mode == 'intl'
+        run: php -r 'exit(extension_loaded("intl") ? 0 : 1);'
+      - if: matrix.mode == 'no-intl'
+        run: php -r 'exit(extension_loaded("intl") ? 1 : 0);'
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
       - run: composer test
       - run: composer analyse
+      - if: matrix.mode == 'intl'
+        run: composer coverage
+      - if: matrix.mode == 'intl'
+        run: composer bench

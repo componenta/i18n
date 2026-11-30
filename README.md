@@ -44,3 +44,7 @@ Catalogue snapshots copy scalar entries even when PHP arrays contain explicit re
 IcuMessageBuilder::select(), ::plural() and ::ordinal() produce strings from explicitly trusted ICU fragments, support nested patterns, and require an other branch. Argument and selector identifiers are restricted to documented ASCII forms; arbitrary ICU patterns can still be supplied directly to IcuMessageFormatter. The builder does not interpolate untrusted text into ICU syntax. Pass user data as formatting parameters.
 
 IcuMessageFormatter::validate() compiles a pattern without argument values. Formatting delegates plural, ordinal, select, date and number semantics to the installed ICU. Missing argument behavior is native ICU behavior (unlike the strict SimpleMessageFormatter). The bounded compiled-pattern cache defaults to 64 entries; pass zero to disable. The key includes locale, timezone and complete pattern, and active formatters are not shared across reentrant calls.
+
+## Deployment compilation
+
+CatalogueCompiler materializes selected locales and domains into a deterministic plain PHP array for ArrayMessageCatalogue. Persist the array using the application's deployment pipeline. The compiler deliberately does not scan directories, write files, or register services. Validate ICU patterns separately with IcuMessageFormatter::validate() before publishing the compiled resource.
