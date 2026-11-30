@@ -1,0 +1,31 @@
+{
+    "name": "componenta/i18n",
+    "description": "Explicit-locale translation, language tags and message catalogues",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.5"
+    },
+    "require-dev": {
+        "pestphp/pest": "^4.0",
+        "phpstan/phpstan": "^2.1"
+    },
+    "suggest": {
+        "ext-intl": "Native ICU MessageFormat support"
+    },
+    "autoload": {
+        "psr-4": {
+            "Componenta\\I18n\\": "src/"
+        }
+    },
+    "scripts": {
+        "test": "pest",
+        "analyse": "phpstan analyse --no-progress"
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        },
+        "sort-packages": true
+    }
+}
