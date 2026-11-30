@@ -71,8 +71,8 @@ final class MemoizingMessageLoader implements MessageLoaderInterface
 
     public function invalidate(Locale $locale, string $domain): void
     {
-        $this->pending = [];
-        unset($this->entries[$this->key($locale, $domain)]);
+        $key = $this->key($locale, $domain);
+        unset($this->pending[$key], $this->entries[$key]);
     }
 
     public function clear(): void

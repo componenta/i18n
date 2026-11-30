@@ -729,3 +729,72 @@ PHP;
         rmdir($outside);
     }
 });
+
+
+it('invalidates only the selected resource when distinct catalogue loads overlap', function (bool $clearAll) {
+    $source = new class implements MessageLoaderInterface {
+        public array $calls = [];
+
+        public function load(Locale $locale, string $domain): ?array
+        {
+            $call = ($this->calls[$domain] ?? 0) + 1;
+            $this->calls[$domain] = $call;
+            if ($call === 1) {
+                Fiber::suspend();
+            }
+            return ['id'=>(string)$call];
+        }
+    };
+    $cache = new MemoizingMessageLoader($source);
+    $locale = new Locale('en');
+    $first = new Fiber(fn()=>$cache->load($locale,'first'));
+    $second = new Fiber(fn()=>$cache->load($locale,'second'));
+    $first->start();
+    $second->start();
+
+    if ($clearAll) {
+        $cache->clear();
+    } else {
+        $cache->invalidate($locale,'first');
+    }
+
+    $first->resume();
+    $second->resume();
+
+    expect($first->getReturn())->toBe(['id'=>'1'])
+        ->and($second->getReturn())->toBe(['id'=>'1'])
+        ->and($cache->load($locale,'first'))->toBe(['id'=>'2'])
+        ->and($cache->load($locale,'second'))->toBe(['id'=>$clearAll ? '2' : '1'])
+        ->and($source->calls)->toBe(['first'=>2,'second'=>$clearAll ? 2 : 1]);
+})->with([false,true]);
+
+it('isolates overlapping loads of the same domain in different locales', function () {
+    $source = new class implements MessageLoaderInterface {
+        public array $calls = [];
+
+        public function load(Locale $locale, string $domain): ?array
+        {
+            $call = ($this->calls[$locale->tag] ?? 0) + 1;
+            $this->calls[$locale->tag] = $call;
+            if ($call === 1) {
+                Fiber::suspend();
+            }
+            return ['id'=>$locale->tag . '-' . $call];
+        }
+    };
+    $cache = new MemoizingMessageLoader($source);
+    $en = new Locale('en');
+    $fr = new Locale('fr');
+    $first = new Fiber(fn()=>$cache->load($en,'messages'));
+    $second = new Fiber(fn()=>$cache->load($fr,'messages'));
+    $first->start();
+    $second->start();
+    $cache->invalidate($en,'messages');
+
+    $first->resume();
+    $second->resume();
+
+    expect($cache->load($en,'messages'))->toBe(['id'=>'en-2'])
+        ->and($cache->load($fr,'messages'))->toBe(['id'=>'fr-1'])
+        ->and($source->calls)->toBe(['en'=>2,'fr'=>1]);
+});
