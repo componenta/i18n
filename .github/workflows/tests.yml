@@ -54,14 +54,16 @@ jobs:
       - run: composer test
       - run: composer analyse
       - run: composer coverage
-      - name: Validate Windows mutation runner with equivalent boolean-sentinel mutations
+      - name: Validate Windows mutation runner with equivalent JSON scanner mutations
         id: mutation-control
         shell: pwsh
         run: |
-          $output = (& php vendor/bin/pest --mutate --everything --path=src/Translator.php '--mutator=Pest\Mutate\Mutators\Logical\TrueToFalse' --no-cache 2>&1 | Out-String)
+          $output = (& php vendor/bin/pest --mutate --everything --path=src/Internal/JsonMemberGuard.php '--mutator=Pest\Mutate\Mutators\Logical\TrueToFalse' --no-cache 2>&1 | Out-String)
           $code = $LASTEXITCODE
           Write-Host $output
-          if ($code -ne 0 -or $output -notmatch '2 untested,') {
+          # Both changes are equivalent: the native scalar JSON decode ignores
+          # its associative flag, and isset accepts either boolean sentinel.
+          if ($code -ne 0 -or $output -notmatch '2 Mutations for 1 Files created' -or $output -notmatch 'Mutations:\s+2 untested(?:\s|,|$)') {
             Write-Host "::warning::Windows mutation control did not observe both equivalent mutations. Targeted mutation scores are not reliable."
             "usable=false" >> $env:GITHUB_OUTPUT
           } else {
