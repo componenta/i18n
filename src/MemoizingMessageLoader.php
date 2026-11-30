@@ -10,17 +10,27 @@ final class MemoizingMessageLoader implements MessageLoaderInterface
     /** @var array<string, array<int|string, string>|null> */
     private array $entries = [];
 
-    // An invalidation advances the epoch even if the resource is not cached yet.
-    private object $epoch;
+    /**
+     * A pending group exists only until its first successful publication,
+     * invalidation, or the completion of all its failed loads.
+     *
+     * @var array<string, array{token: \stdClass, active: int}>
+     */
+    private array $pending = [];
 
     public function __construct(private readonly MessageLoaderInterface $loader, private readonly int $capacity = 128)
     {
         if ($capacity < 1) {
             throw new \InvalidArgumentException('Cache capacity must be positive.');
         }
-        $this->epoch = new \stdClass();
     }
 
+    public function __clone(): void
+    {
+        $this->pending = [];
+    }
+
+    #[\Override]
     public function load(Locale $locale, string $domain): ?array
     {
         $key = $this->key($locale, $domain);
@@ -28,21 +38,35 @@ final class MemoizingMessageLoader implements MessageLoaderInterface
             $value = $this->entries[$key];
             unset($this->entries[$key]);
         } else {
-            $epoch = $this->epoch;
-            $loaded = $this->loader->load($locale, $domain);
-            $value = null;
-            if ($loaded !== null) {
-                $value = [];
-                foreach ($loaded as $id => $message) {
-                    $value[$id] = $message;
+            $this->pending[$key] ??= ['token' => new \stdClass(), 'active' => 0];
+            $token = $this->pending[$key]['token'];
+            ++$this->pending[$key]['active'];
+
+            try {
+                $loaded = $this->loader->load($locale, $domain);
+                $value = null;
+                if ($loaded !== null) {
+                    $value = [];
+                    foreach ($loaded as $id => $message) {
+                        $value[$id] = $message;
+                    }
+                }
+
+                // A newer group may already have published and been evicted.
+                // The token, not current cache membership, controls publication.
+                if (($this->pending[$key]['token'] ?? null) !== $token) {
+                    return $value;
+                }
+                unset($this->pending[$key]);
+            } finally {
+                if (($this->pending[$key]['token'] ?? null) === $token) {
+                    if (--$this->pending[$key]['active'] === 0) {
+                        unset($this->pending[$key]);
+                    }
                 }
             }
-            // A source may suspend or reenter. Return its result to this caller,
-            // but do not undo invalidation or replace a published snapshot.
-            if ($epoch !== $this->epoch || array_key_exists($key, $this->entries)) {
-                return $value;
-            }
         }
+
         $this->entries[$key] = $value;
         if (count($this->entries) > $this->capacity) {
             array_shift($this->entries);
@@ -52,13 +76,13 @@ final class MemoizingMessageLoader implements MessageLoaderInterface
 
     public function invalidate(Locale $locale, string $domain): void
     {
-        $this->epoch = new \stdClass();
+        $this->pending = [];
         unset($this->entries[$this->key($locale, $domain)]);
     }
 
     public function clear(): void
     {
-        $this->epoch = new \stdClass();
+        $this->pending = [];
         $this->entries = [];
     }
 

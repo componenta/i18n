@@ -456,3 +456,108 @@ it('allows subsequent independent nested objects even when member names overlap'
         'first.x'=>'one','first.y'=>'two','second.x'=>'three','second.y'=>'four','x'=>'root',
     ]);
 });
+
+
+it('does not republish an old overlapping load after the newer snapshot is evicted', function () {
+    $source = new class implements MessageLoaderInterface {
+        public int $calls = 0;
+
+        public function load(Locale $locale, string $domain): ?array {
+            $call = ++$this->calls;
+            if ($call === 1) {
+                Fiber::suspend();
+            }
+            return ['id'=>(string)$call];
+        }
+    };
+    $cache = new MemoizingMessageLoader($source, 1);
+    $locale = new Locale('en');
+    $pending = new Fiber(fn()=>$cache->load($locale,'messages'));
+    $pending->start();
+
+    expect($cache->load($locale,'messages'))->toBe(['id'=>'2'])
+        ->and($cache->load($locale,'other'))->toBe(['id'=>'3']);
+    $pending->resume();
+
+    expect($pending->getReturn())->toBe(['id'=>'1'])
+        ->and($cache->load($locale,'other'))->toBe(['id'=>'3'])
+        ->and($cache->load($locale,'messages'))->toBe(['id'=>'4']);
+});
+
+it('does not cancel another pending load when a concurrent source call fails', function () {
+    $source = new class implements MessageLoaderInterface {
+        public int $calls = 0;
+
+        public function load(Locale $locale, string $domain): ?array {
+            $call = ++$this->calls;
+            if ($call === 1) {
+                Fiber::suspend();
+            }
+            if ($call === 2) {
+                throw new CatalogueException('Transient source failure');
+            }
+            return ['id'=>(string)$call];
+        }
+    };
+    $cache = new MemoizingMessageLoader($source);
+    $locale = new Locale('en');
+    $pending = new Fiber(fn()=>$cache->load($locale,'messages'));
+    $pending->start();
+
+    expect(fn()=>$cache->load($locale,'messages'))->toThrow(CatalogueException::class);
+    $pending->resume();
+
+    expect($pending->getReturn())->toBe(['id'=>'1'])
+        ->and($cache->load($locale,'messages'))->toBe(['id'=>'1']);
+});
+
+it('allows a fresh load after all pending calls fail', function () {
+    $source = new class implements MessageLoaderInterface {
+        public int $calls = 0;
+
+        public function load(Locale $locale, string $domain): ?array {
+            $call = ++$this->calls;
+            if ($call === 1) {
+                Fiber::suspend();
+            }
+            if ($call <= 2) {
+                throw new CatalogueException('Transient failure');
+            }
+            return ['id'=>(string)$call];
+        }
+    };
+    $cache = new MemoizingMessageLoader($source);
+    $locale = new Locale('en');
+    $pending = new Fiber(fn()=>$cache->load($locale,'messages'));
+    $pending->start();
+    expect(fn()=>$cache->load($locale,'messages'))->toThrow(CatalogueException::class);
+    expect(fn()=>$pending->resume())->toThrow(CatalogueException::class);
+
+    expect($cache->load($locale,'messages'))->toBe(['id'=>'3'])
+        ->and($cache->load($locale,'messages'))->toBe(['id'=>'3']);
+});
+
+it('does not confuse a cloned cache with pending source calls owned by its original', function () {
+    $source = new class implements MessageLoaderInterface {
+        public int $calls = 0;
+
+        public function load(Locale $locale, string $domain): ?array {
+            $call = ++$this->calls;
+            if ($call === 1) {
+                Fiber::suspend();
+            }
+            return ['id'=>(string)$call];
+        }
+    };
+    $original = new MemoizingMessageLoader($source);
+    $locale = new Locale('en');
+    $pending = new Fiber(fn()=>$original->load($locale,'messages'));
+    $pending->start();
+    $copy = clone $original;
+
+    expect($copy->load($locale,'messages'))->toBe(['id'=>'2']);
+    $pending->resume();
+
+    expect($original->load($locale,'messages'))->toBe(['id'=>'1'])
+        ->and($copy->load($locale,'messages'))->toBe(['id'=>'2']);
+});
