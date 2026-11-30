@@ -157,7 +157,7 @@ it('wraps a failing Stringable conversion in a domain formatting exception', fun
         test()->fail('Expected a formatting exception');
     } catch (FormattingException $error) {
         expect($error->getPrevious())->toBe($cause)
-            ->and($error->getMessage())->toContain('name');
+            ->and($error->getMessage())->toBe('Cannot convert message parameter: name');
     }
     expect($formatter->format('Hello {name}', ['name'=>'Ada'], $locale))->toBe('Hello Ada');
 });

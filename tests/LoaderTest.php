@@ -918,3 +918,26 @@ it('does not interpret PHP object values as nested JSON maps or convert them', f
     expect(fn()=>(new PhpMessageLoader($this->root))->load(new Locale('en'),'messages'))
         ->toThrow(CatalogueException::class,'Catalogue messages must be strings or nested maps.');
 });
+
+
+it('continues reading PHP siblings after nested resources and preserves their order', function () {
+    file_put_contents($this->root . '/en/messages.php', '<?php return ["first"=>["a"=>"A"], "middle"=>"M", "second"=>["b"=>"B"], "last"=>"L"];');
+    expect((new PhpMessageLoader($this->root))->load(new Locale('en'),'messages'))->toBe([
+        'first.a'=>'A', 'middle'=>'M', 'second.b'=>'B', 'last'=>'L',
+    ]);
+});
+
+it('enforces the same depth boundary for executable PHP maps', function (int $depth, bool $valid) {
+    $map = ['id'=>'value'];
+    for ($i=0; $i<$depth; ++$i) {
+        $map = ['group'=>$map];
+    }
+    file_put_contents($this->root . '/en/messages.php', '<?php return ' . var_export($map,true) . ';');
+    $loader = new PhpMessageLoader($this->root);
+    $locale = new Locale('en');
+    if ($valid) {
+        expect($loader->load($locale,'messages'))->toBe([str_repeat('group.',$depth).'id'=>'value']);
+    } else {
+        expect(fn()=>$loader->load($locale,'messages'))->toThrow(CatalogueException::class,'Catalogue nesting limit exceeded.');
+    }
+})->with([[64,true],[65,false]]);

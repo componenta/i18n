@@ -29,6 +29,12 @@ jobs:
           php -r 'exit(extension_loaded("intl") ? 1 : 0);'
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
+      - if: matrix.mode == 'intl'
+        name: Audit production dependencies
+        run: composer audit --no-dev
+      - if: matrix.mode == 'intl'
+        name: Audit development dependencies
+        run: composer audit --abandoned=report
       - run: composer test
       - run: composer analyse
       - if: matrix.mode == 'intl'

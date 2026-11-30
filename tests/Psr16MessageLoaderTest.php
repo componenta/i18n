@@ -231,3 +231,19 @@ it('reports an unsuccessful persistent invalidation without deleting unrelated k
 
     expect($loader->invalidate(new Locale('en'),'messages'))->toBeFalse();
 });
+
+
+it('does not consume entries from a different cache key protocol', function () {
+    $cache = memoryPsrCache();
+    $foreignKey = hash('sha256', serialize(['tenant','en','messages']));
+    $cache->set($foreignKey,['id'=>'Foreign data']);
+    $source = $this->createMock(MessageLoaderInterface::class);
+    $source->expects($this->once())->method('load')->willReturn(['id'=>'Correct data']);
+    $loader = new Psr16MessageLoader($source,$cache,'tenant');
+    $locale = new Locale('en');
+
+    expect($loader->load($locale,'messages'))->toBe(['id'=>'Correct data'])
+        ->and($loader->load($locale,'messages'))->toBe(['id'=>'Correct data'])
+        ->and($loader->invalidate($locale,'messages'))->toBeTrue()
+        ->and($cache->get($foreignKey))->toBe(['id'=>'Foreign data']);
+});
