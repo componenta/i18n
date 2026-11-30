@@ -267,3 +267,36 @@ it('maps user conversion failures to the formatting exception and remains usable
     }
     expect($formatter->format('Hello {name}', ['name'=>'Grace'], $locale))->toBe('Hello Grace');
 })->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+
+it('preserves the formatting exception contract when intl warnings become exceptions', function () {
+    $previousLevel = ini_get('intl.error_level');
+    $previousExceptions = ini_get('intl.use_exceptions');
+    ini_set('intl.error_level', (string) E_WARNING);
+    ini_set('intl.use_exceptions', '0');
+    $cause = new ErrorException('Application converted the native warning into an exception');
+    set_error_handler(static function () use ($cause): never {
+        throw $cause;
+    }, E_WARNING);
+
+    try {
+        // The tag is valid BCP 47, but longer than PHP's native ICU locale buffer.
+        $locale = new Locale('en-x' . str_repeat('-abcdefgh', 60));
+        $formatter = new IcuMessageFormatter();
+        try {
+            $formatter->validate('Hello', $locale);
+            test()->fail('Expected a formatting exception');
+        } catch (FormattingException $error) {
+            expect($error->getPrevious())->toBe($cause);
+        }
+        expect($formatter->format('Hello', [], new Locale('en')))->toBe('Hello');
+    } finally {
+        restore_error_handler();
+        if ($previousLevel !== false) {
+            ini_set('intl.error_level', $previousLevel);
+        }
+        if ($previousExceptions !== false) {
+            ini_set('intl.use_exceptions', $previousExceptions);
+        }
+    }
+})->skip(!extension_loaded('intl'), 'Requires native ICU');

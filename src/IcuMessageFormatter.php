@@ -84,8 +84,10 @@ final class IcuMessageFormatter implements MessageFormatterInterface
     {
         try {
             return new \MessageFormatter($locale->tag, $message);
-        } catch (\IntlException $error) {
-            throw new FormattingException('Invalid ICU message pattern.', previous: $error);
+        } catch (\Throwable $error) {
+            // intl.error_level may invoke an application error handler before
+            // the native constructor can throw its usual IntlException.
+            throw new FormattingException('Cannot compile ICU message for the requested locale.', previous: $error);
         }
     }
 }
