@@ -6,6 +6,12 @@ namespace Componenta\I18n;
 
 interface LocaleFallbackInterface
 {
-    /** @return iterable<Locale> Ordered alternatives, not including the requested locale. */
+    /**
+     * Return ordered Locale alternatives, excluding the requested locale.
+     * Implementations may resolve alternatives lazily.
+     *
+     * @return iterable<Locale>
+     * @throws I18nExceptionInterface
+     */
     public function resolve(Locale $locale): iterable;
 }

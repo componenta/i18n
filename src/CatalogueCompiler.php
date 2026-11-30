@@ -22,19 +22,13 @@ final readonly class CatalogueCompiler
      * @param iterable<string> $domains
      * @return array<string, array<int|string, array<int|string, string>>>
      * @throws I18nExceptionInterface
+     * @throws \InvalidArgumentException If a selected domain is not a string.
      */
     public function compile(iterable $locales, iterable $domains): array
     {
-        $domainSet = [];
-        foreach ($domains as $domain) {
-            $domainSet[$domain] = $domain;
-        }
-        ksort($domainSet, SORT_STRING);
-        $localeSet = [];
-        foreach ($locales as $locale) {
-            $localeSet[$locale->tag] = $locale;
-        }
-        ksort($localeSet, SORT_STRING);
+        // Validate the complete selection before any resource is loaded.
+        $domainSet = self::orderedDomains($domains);
+        $localeSet = self::orderedLocales($locales);
 
         $result = [];
         foreach ($localeSet as $locale) {
@@ -48,6 +42,40 @@ final readonly class CatalogueCompiler
                 $result[$locale->tag][$domain] = $snapshot;
             }
         }
+        return $result;
+    }
+
+    /**
+     * @param iterable<mixed> $domains
+     * @return array<int|string, string>
+     */
+    private static function orderedDomains(iterable $domains): array
+    {
+        $result = [];
+        foreach ($domains as $domain) {
+            if (!is_string($domain)) {
+                throw new \InvalidArgumentException('Expected a string catalogue domain.');
+            }
+            $result[$domain] = $domain;
+        }
+        ksort($result, SORT_STRING);
+        return $result;
+    }
+
+    /**
+     * @param iterable<mixed> $locales
+     * @return array<string, Locale>
+     */
+    private static function orderedLocales(iterable $locales): array
+    {
+        $result = [];
+        foreach ($locales as $locale) {
+            if (!$locale instanceof Locale) {
+                throw new InvalidLocaleException('Expected a Locale in the compilation selection.');
+            }
+            $result[$locale->tag] = $locale;
+        }
+        ksort($result, SORT_STRING);
         return $result;
     }
 }

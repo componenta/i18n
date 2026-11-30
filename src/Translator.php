@@ -27,6 +27,7 @@ final readonly class Translator implements TranslatorInterface
         $seen = [];
         LocaleHistory::add($seen, $requested->tag);
         foreach ($this->fallback->resolve($requested) as $candidate) {
+            $candidate = self::requireCandidate($candidate);
             if (!LocaleHistory::add($seen, $candidate->tag)) {
                 continue;
             }
@@ -37,5 +38,13 @@ final readonly class Translator implements TranslatorInterface
         }
 
         return $this->missing->handle($id, $requested, $domain);
+    }
+
+    private static function requireCandidate(mixed $candidate): Locale
+    {
+        if (!$candidate instanceof Locale) {
+            throw new InvalidLocaleException('Fallback must yield Locale values.');
+        }
+        return $candidate;
     }
 }

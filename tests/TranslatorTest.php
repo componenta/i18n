@@ -231,3 +231,26 @@ it('reports an exhausted PCRE execution budget without returning a partial messa
     expect($failure)->toBeInstanceOf(FormattingException::class)
         ->and($formatter->format('Hello {name}', ['name'=>'Ada'], $locale))->toBe('Hello Ada');
 });
+
+
+it('rejects an invalid fallback value before it can be mistaken for a previously visited locale', function (mixed $candidate) {
+    $fallback = new class($candidate) implements \Componenta\I18n\LocaleFallbackInterface {
+        public function __construct(private readonly mixed $candidate) {}
+        public function resolve(Locale $locale): iterable
+        {
+            yield $this->candidate;
+            yield new Locale('fr');
+        }
+    };
+    $catalogue = $this->createMock(\Componenta\I18n\MessageCatalogueInterface::class);
+    $catalogue->expects($this->once())->method('find')->willReturn(null);
+    $translator = new Translator($catalogue, new SimpleMessageFormatter(), new Locale('en'), $fallback);
+
+    expect(fn()=>$translator->translate('id'))
+        ->toThrow(\Componenta\I18n\InvalidLocaleException::class,'Fallback must yield Locale values.');
+})->with([
+    'scalar'=>['fr'],
+    'null'=>[null],
+    'object imitating requested locale'=>[(object)['tag'=>'en']],
+    'object imitating another locale'=>[(object)['tag'=>'fr']],
+]);
