@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\I18n;
 
+use Componenta\I18n\Internal\LocaleHistory;
+
 final readonly class Translator implements TranslatorInterface
 {
     public function __construct(
@@ -22,12 +24,12 @@ final readonly class Translator implements TranslatorInterface
             return $this->formatter->format($message, $parameters, $requested);
         }
 
-        $seen = [$requested->tag => true];
+        $seen = new LocaleHistory();
+        $seen->add($requested->tag);
         foreach ($this->fallback->resolve($requested) as $candidate) {
-            if (isset($seen[$candidate->tag])) {
+            if (!$seen->add($candidate->tag)) {
                 continue;
             }
-            $seen[$candidate->tag] = true;
             $message = $this->catalogue->find($id, $candidate, $domain);
             if ($message !== null) {
                 return $this->formatter->format($message, $parameters, $candidate);

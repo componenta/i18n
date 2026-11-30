@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\I18n;
 
 use Componenta\I18n\Internal\LanguageRangeLookup;
+use Componenta\I18n\Internal\LocaleHistory;
 
 /** RFC 4647 lookup-style truncation followed by configured defaults. */
 final readonly class LocaleFallback implements LocaleFallbackInterface
@@ -19,10 +20,10 @@ final readonly class LocaleFallback implements LocaleFallbackInterface
 
     public function resolve(Locale $locale): iterable
     {
-        $seen = [$locale->tag => true];
+        $seen = new LocaleHistory();
+        $seen->add($locale->tag);
         foreach ([$locale, ...$this->defaults] as $candidate) {
-            if (!isset($seen[$candidate->tag])) {
-                $seen[$candidate->tag] = true;
+            if ($seen->add($candidate->tag)) {
                 yield $candidate;
             }
             foreach (LanguageRangeLookup::parents($candidate->tag) as $tag) {
@@ -31,8 +32,7 @@ final readonly class LocaleFallback implements LocaleFallbackInterface
                 } catch (InvalidLocaleException) {
                     continue;
                 }
-                if (!isset($seen[$next->tag])) {
-                    $seen[$next->tag] = true;
+                if ($seen->add($next->tag)) {
                     yield $next;
                 }
             }
