@@ -47,9 +47,11 @@ jobs:
         with:
           php-version: '8.5'
           extensions: intl
-          coverage: none
+          coverage: xdebug
       - run: php --ri intl
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
       - run: composer test
       - run: composer analyse
+      - run: composer coverage:paths
+      - run: composer mutate:paths
