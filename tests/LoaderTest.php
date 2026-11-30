@@ -6,17 +6,25 @@ use Componenta\I18n\{CatalogueException, CompositeMessageLoader, JsonMessageLoad
 beforeEach(function () {
     $this->root = sys_get_temp_dir() . '/i18n-' . bin2hex(random_bytes(12));
     mkdir($this->root . '/en', 0700, true);
+    $this->directoryLinks = [];
 });
 afterEach(function () {
+    // Remove known directory symlinks explicitly before walking the tree.
+    // is_dir() alone cannot distinguish a dangling directory link.
+    clearstatcache(true);
+    foreach (array_reverse($this->directoryLinks) as $link) {
+        if (is_link($link)) {
+            if (PHP_OS_FAMILY === 'Windows') {
+                rmdir($link);
+            } else {
+                unlink($link);
+            }
+        }
+    }
     $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
     foreach ($it as $entry) {
         $path = $entry->getPathname();
-        if ($entry->isLink() && PHP_OS_FAMILY === 'Windows') {
-            // Windows removes directory symlinks with rmdir, even when dangling.
-            if (!@unlink($path)) {
-                rmdir($path);
-            }
-        } elseif ($entry->isDir() && !$entry->isLink()) {
+        if ($entry->isDir() && !$entry->isLink()) {
             rmdir($path);
         } else {
             unlink($path);
@@ -146,6 +154,7 @@ it('rejects an overlong locale filesystem component without limiting language ta
 });
 
 it('rejects a dangling locale directory or catalogue symlink', function () {
+    $this->directoryLinks[] = $this->root . '/fr';
     // Windows requires the target to exist at creation time.
     mkdir($this->root . '/absent');
     file_put_contents($this->root . '/absent.json', '{}');
@@ -162,6 +171,7 @@ it('rejects a dangling locale directory or catalogue symlink', function () {
 });
 
 it('rejects a locale directory symlink to an external root', function () {
+    $this->directoryLinks[] = $this->root . '/fr';
     $outside = $this->root . '-outside';
     mkdir($outside);
     try {
@@ -617,6 +627,8 @@ it('resolves deployment symlink changes made by another process between uncached
     }
 
     $root = $this->root;
+    $this->directoryLinks[] = $root . '/current';
+    $this->directoryLinks[] = $root . '/fr';
     $outside = $root . '-outside';
     mkdir($root . '/v1');
     mkdir($root . '/v2');
@@ -650,7 +662,20 @@ it('resolves deployment symlink changes made by another process between uncached
 
         $loader = new JsonMessageLoader($root);
         $locale = new Locale('fr');
-        expect($loader->load($locale, 'messages'))->toBe(['value'=>'first']);
+        try {
+            $initial = $loader->load($locale, 'messages');
+        } catch (CatalogueException $error) {
+            // Include native paths on failure to distinguish alias expansion
+            // from an actual containment or readability failure.
+            throw new RuntimeException(sprintf(
+                'Native paths: root=%s; locale=%s; target=%s; resource=%s',
+                var_export(realpath($root), true),
+                var_export(realpath($root . '/fr'), true),
+                var_export(realpath($root . '/current'), true),
+                var_export(realpath($root . '/fr/messages.json'), true),
+            ), previous: $error);
+        }
+        expect($initial)->toBe(['value'=>'first']);
 
         $replace($root . '/current', $root . '/v2');
         expect($loader->load($locale, 'messages'))->toBe(['value'=>'second']);
