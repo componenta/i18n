@@ -37,7 +37,7 @@ This is a pure operation: it never reads superglobals, mutates a translator or e
 
 References: RFC 5646 (language tags), RFC 4647 (language ranges and lookup), RFC 9110 sections 12.4.2 and 12.5.4 (weights and Accept-Language).
 
-Catalogue snapshots copy scalar entries even when PHP arrays contain explicit references. Cache invalidation is scoped to the requested catalogue; callers should use distinct namespaces for different tenants, sources and deployment revisions.
+Catalogue snapshots validate string values and copy scalar entries even when PHP arrays contain explicit references. Cache decorators, composite loading and compilation reject malformed source entries rather than coercing or persisting them. Composite loading also validates entries hidden by higher-priority resources. A direct LoaderMessageCatalogue lookup checks the selected entry without scanning the whole resource; custom loaders remain responsible for validating their complete resources. Cache invalidation is scoped to the requested catalogue; callers should use distinct namespaces for different tenants, sources and deployment revisions.
 
 ## ICU patterns
 

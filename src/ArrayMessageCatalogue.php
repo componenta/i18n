@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\I18n;
 
+use Componenta\I18n\Internal\MessageMap;
+
 /** Immutable snapshot of flat messages indexed by locale and domain. */
 final readonly class ArrayMessageCatalogue implements MessageCatalogueInterface
 {
@@ -27,13 +29,7 @@ final readonly class ArrayMessageCatalogue implements MessageCatalogueInterface
                 if (!is_array($entries)) {
                     throw new CatalogueException('Expected a domain name and a map of messages.');
                 }
-                $snapshot[$locale->tag][$domain] = [];
-                foreach ($entries as $id => $message) {
-                    if (!is_string($message)) {
-                        throw new CatalogueException('Expected a string message.');
-                    }
-                    $snapshot[$locale->tag][$domain][$id] = $message;
-                }
+                $snapshot[$locale->tag][$domain] = MessageMap::snapshot($entries);
             }
         }
         $this->messages = $snapshot;

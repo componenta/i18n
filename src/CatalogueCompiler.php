@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\I18n;
 
+use Componenta\I18n\Internal\MessageMap;
+
 /** Materializes an explicitly selected set of resources for deployment. */
 final readonly class CatalogueCompiler
 {
@@ -41,10 +43,7 @@ final readonly class CatalogueCompiler
                 if ($messages === null) {
                     continue;
                 }
-                $snapshot = [];
-                foreach ($messages as $id => $message) {
-                    $snapshot[$id] = $message;
-                }
+                $snapshot = MessageMap::snapshot($messages);
                 ksort($snapshot, SORT_STRING);
                 $result[$locale->tag][$domain] = $snapshot;
             }

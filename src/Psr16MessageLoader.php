@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\I18n;
 
+use Componenta\I18n\Internal\MessageMap;
+
 use Psr\SimpleCache\CacheInterface;
 use Psr\SimpleCache\CacheException;
 
@@ -30,22 +32,15 @@ final readonly class Psr16MessageLoader implements MessageLoaderInterface
             throw new CatalogueException('Catalogue cache read failed.', previous: $error);
         }
         if (is_array($cached)) {
-            $snapshot = [];
-            $valid = true;
-            foreach ($cached as $id => $message) {
-                if (!is_string($message)) {
-                    $valid = false;
-                    break;
-                }
-                $snapshot[$id] = $message;
-            }
-            if ($valid) {
-                return $snapshot;
+            try {
+                return MessageMap::snapshot($cached);
+            } catch (CatalogueException) {
+                // Corrupt cached data is recoverable by reloading the source.
             }
         }
         $messages = $this->loader->load($locale, $domain);
         if ($messages !== null) {
-            $messages = array_map(static fn(string $message): string => $message, $messages);
+            $messages = MessageMap::snapshot($messages);
             try {
                 $this->cache->set($key, $messages, $this->ttl);
             } catch (CacheException $error) {

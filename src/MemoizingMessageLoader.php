@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\I18n;
 
+use Componenta\I18n\Internal\MessageMap;
+
 /** Bounded in-process LRU of catalogue snapshots, including missing resources. */
 final class MemoizingMessageLoader implements MessageLoaderInterface
 {
@@ -44,13 +46,7 @@ final class MemoizingMessageLoader implements MessageLoaderInterface
 
             try {
                 $loaded = $this->loader->load($locale, $domain);
-                $value = null;
-                if ($loaded !== null) {
-                    $value = [];
-                    foreach ($loaded as $id => $message) {
-                        $value[$id] = $message;
-                    }
-                }
+                $value = $loaded === null ? null : MessageMap::snapshot($loaded);
 
                 // A newer group may already have published and been evicted.
                 // The token, not current cache membership, controls publication.

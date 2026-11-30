@@ -10,6 +10,45 @@ use Componenta\I18n\CatalogueException;
 final class MessageMap
 {
     /**
+     * Copy a flat map without retaining scalar references or coercing values.
+     *
+     * @param array<array-key, mixed> $messages
+     * @return array<int|string, string>
+     * @throws CatalogueException
+     */
+    public static function snapshot(array $messages): array
+    {
+        $result = [];
+        foreach ($messages as $id => $message) {
+            if (!is_string($message)) {
+                throw new CatalogueException('Expected a string message: ' . $id);
+            }
+            $result[$id] = $message;
+        }
+        return $result;
+    }
+
+    /**
+     * Inspect only the selected entry, without scanning the entire resource.
+     *
+     * @param array<array-key, mixed>|null $messages
+     * @throws CatalogueException
+     */
+    public static function find(?array $messages, string $id): ?string
+    {
+        if ($messages === null || !array_key_exists($id, $messages)) {
+            return null;
+        }
+
+        $message = $messages[$id];
+        if (!is_string($message)) {
+            throw new CatalogueException('Expected a string message: ' . $id);
+        }
+
+        return $message;
+    }
+
+    /**
      * Flatten nested maps into dotted identifiers. Ambiguous keys and non-string
      * leaves are errors. A depth bound rejects recursive PHP arrays.
      * @param array<array-key, mixed> $messages

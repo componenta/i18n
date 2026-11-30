@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\I18n;
 
+use Componenta\I18n\Internal\MessageMap;
+
 /** Merge all available resources; earlier sources override later ones per key. */
 final readonly class CompositeMessageLoader implements MessageLoaderInterface
 {
@@ -22,11 +24,8 @@ final readonly class CompositeMessageLoader implements MessageLoaderInterface
             $messages = $loader->load($locale, $domain);
             if ($messages !== null) {
                 $result ??= [];
-                foreach ($messages as $id => $message) {
-                    if (!array_key_exists($id, $result)) {
-                        $result[$id] = $message;
-                    }
-                }
+                // Validate all source entries, including overridden ones.
+                $result += MessageMap::snapshot($messages);
             }
         }
         return $result;
