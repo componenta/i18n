@@ -17,18 +17,40 @@ final class LocaleHistory
 {
     private const int SHORT_TAG_LIMIT = 255;
 
-    /** @var array<string, true> */
-    private array $short = [];
-
     /** @var array<string, list<array{string, int}>> */
     private array $long = [];
 
     private string $representative = '';
 
-    /** True when a previously unseen normalized tag has been added. */
-    public function add(string $tag): bool
+    /** @param array<string, true> $short */
+    private function __construct(private array $short) {}
+
+    /**
+     * Ordinary short-tag histories are plain sets; allocate compact storage
+     * only when a long tag occurs. True indicates a previously unseen tag.
+     *
+     * @param array<string, true>|self $history
+     * @param-out array<string, true>|self $history
+     */
+    public static function add(array|self &$history, string $tag): bool
     {
         $length = strlen($tag);
+        if (is_array($history)) {
+            if (isset($history[$tag])) {
+                return false;
+            }
+            if ($length <= self::SHORT_TAG_LIMIT) {
+                $history[$tag] = true;
+                return true;
+            }
+            $history = new self($history);
+        }
+
+        return $history->remember($tag, $length);
+    }
+
+    private function remember(string $tag, int $length): bool
+    {
         if ($length <= self::SHORT_TAG_LIMIT) {
             if (isset($this->short[$tag])) {
                 return false;

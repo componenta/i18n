@@ -24,10 +24,10 @@ final readonly class Translator implements TranslatorInterface
             return $this->formatter->format($message, $parameters, $requested);
         }
 
-        $seen = new LocaleHistory();
-        $seen->add($requested->tag);
+        $seen = [];
+        LocaleHistory::add($seen, $requested->tag);
         foreach ($this->fallback->resolve($requested) as $candidate) {
-            if (!$seen->add($candidate->tag)) {
+            if (!LocaleHistory::add($seen, $candidate->tag)) {
                 continue;
             }
             $message = $this->catalogue->find($id, $candidate, $domain);

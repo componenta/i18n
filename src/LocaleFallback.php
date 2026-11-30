@@ -20,10 +20,10 @@ final readonly class LocaleFallback implements LocaleFallbackInterface
 
     public function resolve(Locale $locale): iterable
     {
-        $seen = new LocaleHistory();
-        $seen->add($locale->tag);
+        $seen = [];
+        LocaleHistory::add($seen, $locale->tag);
         foreach ([$locale, ...$this->defaults] as $candidate) {
-            if ($seen->add($candidate->tag)) {
+            if (LocaleHistory::add($seen, $candidate->tag)) {
                 yield $candidate;
             }
             foreach (LanguageRangeLookup::parents($candidate->tag) as $tag) {
@@ -32,7 +32,7 @@ final readonly class LocaleFallback implements LocaleFallbackInterface
                 } catch (InvalidLocaleException) {
                     continue;
                 }
-                if ($seen->add($next->tag)) {
+                if (LocaleHistory::add($seen, $next->tag)) {
                     yield $next;
                 }
             }

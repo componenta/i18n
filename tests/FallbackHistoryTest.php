@@ -87,3 +87,34 @@ it('does not confuse long non-adjacent tags emitted by a custom fallback', funct
     expect($translator->translate('id'))->toBe('Found')
         ->and($catalogue->visited)->toBe([$first->tag, $parent->tag, $other->tag, 'fr', 'de']);
 });
+
+
+it('preserves previously visited short tags when a custom fallback first emits a long tag', function () {
+    $requested = new Locale('en');
+    $long = new Locale('en-x' . str_repeat('-abcdefgh', 40));
+    $fallback = new class($long) implements LocaleFallbackInterface {
+        public function __construct(private readonly Locale $long) {}
+        public function resolve(Locale $locale): iterable
+        {
+            yield new Locale('fr');
+            yield $this->long;
+            yield new Locale('en');
+            yield new Locale('fr');
+            yield $this->long;
+            yield new Locale('de');
+        }
+    };
+    $catalogue = new class implements MessageCatalogueInterface {
+        public array $visited = [];
+        public function find(string $id, Locale $locale, string $domain): ?string
+        {
+            $this->visited[] = $locale->tag;
+            return $locale->tag === 'de' ? 'Found' : null;
+        }
+    };
+
+    $translator = new Translator($catalogue, new SimpleMessageFormatter(), $requested, $fallback);
+
+    expect($translator->translate('id'))->toBe('Found')
+        ->and($catalogue->visited)->toBe(['en', 'fr', $long->tag, 'de']);
+});
