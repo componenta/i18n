@@ -16,13 +16,15 @@ final readonly class CataloguePath
         if ($directory === '' || str_contains($directory, "\0")) {
             throw new CatalogueException('Catalogue root must be a nonempty filesystem path.');
         }
-        // Resolve a fresh root when constructing a loader in a long-lived process.
-        clearstatcache(true);
-        $root = realpath($directory);
-        if ($root === false || !self::accessibleDirectory($root)) {
-            throw new CatalogueException('Catalogue root must be an accessible existing directory.');
-        }
-        $this->root = rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        $this->root = self::inspect(static function () use ($directory): string {
+            // Resolve a fresh root when constructing a loader in a long-lived process.
+            clearstatcache(true);
+            $root = realpath($directory);
+            if ($root === false || !self::accessibleDirectory($root)) {
+                throw new CatalogueException('Catalogue root must be an accessible existing directory.');
+            }
+            return rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        });
     }
 
     public function resolve(Locale $locale, string $domain, string $extension): ?string
@@ -37,6 +39,11 @@ final readonly class CataloguePath
         if (strlen($locale->tag) > 255) {
             throw new CatalogueException('Locale tag is too long for a file catalogue.');
         }
+        return self::inspect(fn(): ?string => $this->resolveFile($locale, $domain, $extension));
+    }
+
+    private function resolveFile(Locale $locale, string $domain, string $extension): ?string
+    {
         // A deployment may replace symlinks between calls. PHP's realpath cache
         // also retains intermediate links, so clearing only the final pathname
         // is insufficient. Do not reuse stale canonical paths for containment.
@@ -69,6 +76,26 @@ final readonly class CataloguePath
             throw new CatalogueException('Catalogue file is inaccessible or outside the root.');
         }
         return $resolved;
+    }
+
+    /**
+     * Native metadata operations can report access failures as warnings and false.
+     * Keep these failures distinct from ordinary absent resources.
+     *
+     * @template T
+     * @param \Closure(): T $operation
+     * @return T
+     */
+    private static function inspect(\Closure $operation): mixed
+    {
+        set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
+            throw new CatalogueException('Cannot inspect catalogue filesystem.', previous: new \ErrorException($message, 0, $severity, $file, $line));
+        }, E_WARNING);
+        try {
+            return $operation();
+        } finally {
+            restore_error_handler();
+        }
     }
 
     private static function accessibleDirectory(string $path): bool

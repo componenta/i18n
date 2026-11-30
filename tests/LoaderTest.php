@@ -649,3 +649,83 @@ it('resolves deployment symlink changes made by another process between uncached
         rmdir($outside);
     }
 });
+
+
+it('distinguishes restricted filesystem paths from missing resources and restores the error handler', function () {
+    if (!function_exists('proc_open') || !function_exists('symlink')) {
+        $this->markTestSkipped('Requires subprocesses and symbolic links');
+    }
+    $outside = $this->root . '-restricted';
+    mkdir($outside);
+    file_put_contents($outside . '/messages.json', '{"id":"outside"}');
+
+    try {
+        if (!symlink($outside . '/messages.json', $this->root . '/en/messages.json')) {
+            $this->markTestSkipped('Symlinks unavailable');
+        }
+
+        // open_basedir can only be tightened at runtime, so isolate it in a child.
+        $code = <<<'PHP'
+require $argv[1];
+ini_set('open_basedir', dirname($argv[1], 2) . PATH_SEPARATOR . $argv[2]);
+
+$previous = static function (int $severity, string $message): never {
+    throw new \LogicException($message);
+};
+set_error_handler($previous);
+try {
+    $loader = new \Componenta\I18n\JsonMessageLoader($argv[2]);
+    $locale = new \Componenta\I18n\Locale('en');
+
+    if ($loader->load($locale, 'absent') !== null) {
+        throw new \RuntimeException('A missing resource must return null');
+    }
+    foreach ([
+        static fn() => $loader->load($locale, 'messages'),
+        static fn() => new \Componenta\I18n\JsonMessageLoader($argv[3]),
+    ] as $load) {
+        try {
+            $load();
+            throw new \RuntimeException('A restricted path must fail');
+        } catch (\Componenta\I18n\CatalogueException $error) {
+            if (!$error->getPrevious() instanceof \ErrorException
+                || !str_contains($error->getPrevious()->getMessage(), 'open_basedir')) {
+                throw new \RuntimeException('Expected the native restriction warning as the cause', previous: $error);
+            }
+        }
+    }
+    // Verify the original handler is restored after both successful and failed inspections.
+    try {
+        trigger_error('handler probe', E_USER_WARNING);
+        throw new \RuntimeException('The application handler was not restored');
+    } catch (\LogicException $error) {
+        if ($error->getMessage() !== 'handler probe') {
+            throw $error;
+        }
+    }
+    echo 'ok';
+} finally {
+    restore_error_handler();
+}
+PHP;
+        $process = proc_open(
+            [PHP_BINARY, '-r', $code, dirname(__DIR__) . '/vendor/autoload.php', $this->root, $outside],
+            [0=>['pipe','r'], 1=>['pipe','w'], 2=>['pipe','w']],
+            $pipes,
+        );
+        if (!is_resource($process)) {
+            test()->fail('Unable to start restricted filesystem subprocess');
+        }
+        fclose($pipes[0]);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+
+        expect(proc_close($process))->toBe(0, $stderr)
+            ->and($stdout)->toBe('ok');
+    } finally {
+        unlink($outside . '/messages.json');
+        rmdir($outside);
+    }
+});
