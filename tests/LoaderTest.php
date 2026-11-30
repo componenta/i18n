@@ -10,8 +10,17 @@ beforeEach(function () {
 afterEach(function () {
     $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
     foreach ($it as $entry) {
-        if ($entry->isDir() && !$entry->isLink()) { rmdir($entry->getPathname()); }
-        else { unlink($entry->getPathname()); }
+        $path = $entry->getPathname();
+        if ($entry->isLink() && PHP_OS_FAMILY === 'Windows') {
+            // Windows removes directory symlinks with rmdir, even when dangling.
+            if (!@unlink($path)) {
+                rmdir($path);
+            }
+        } elseif ($entry->isDir() && !$entry->isLink()) {
+            rmdir($path);
+        } else {
+            unlink($path);
+        }
     }
     rmdir($this->root);
 });
@@ -46,7 +55,7 @@ it('rejects symlinks pointing outside the root', function () {
     $external = tempnam(sys_get_temp_dir(), 'i18n-external');
     try {
         file_put_contents($external,'{"a":"outside"}');
-        if (!symlink($external,$this->root . '/en/messages.json')) {
+        if (!@symlink($external,$this->root . '/en/messages.json')) {
             $this->markTestSkipped('Symlinks unavailable');
         }
         expect(fn()=>(new JsonMessageLoader($this->root))->load(new Locale('en'),'messages'))->toThrow(CatalogueException::class);
@@ -137,10 +146,15 @@ it('rejects an overlong locale filesystem component without limiting language ta
 });
 
 it('rejects a dangling locale directory or catalogue symlink', function () {
-    if (!symlink($this->root . '/absent', $this->root . '/fr')
-        || !symlink($this->root . '/absent.json', $this->root . '/en/messages.json')) {
+    // Windows requires the target to exist at creation time.
+    mkdir($this->root . '/absent');
+    file_put_contents($this->root . '/absent.json', '{}');
+    if (!@symlink($this->root . '/absent', $this->root . '/fr')
+        || !@symlink($this->root . '/absent.json', $this->root . '/en/messages.json')) {
         $this->markTestSkipped('Symlinks unavailable');
     }
+    rmdir($this->root . '/absent');
+    unlink($this->root . '/absent.json');
     $loader = new JsonMessageLoader($this->root);
 
     expect(fn()=>$loader->load(new Locale('fr'),'messages'))->toThrow(CatalogueException::class)
@@ -151,7 +165,7 @@ it('rejects a locale directory symlink to an external root', function () {
     $outside = $this->root . '-outside';
     mkdir($outside);
     try {
-        if (!symlink($outside, $this->root . '/fr')) {
+        if (!@symlink($outside, $this->root . '/fr')) {
             $this->markTestSkipped('Symlinks unavailable');
         }
         expect(fn()=>(new JsonMessageLoader($this->root))->load(new Locale('fr'), 'messages'))->toThrow(CatalogueException::class);
@@ -612,15 +626,15 @@ it('resolves deployment symlink changes made by another process between uncached
     file_put_contents($outside . '/messages.json', '{"value":"outside"}');
 
     try {
-        if (!symlink($root . '/v1', $root . '/current')
-            || !symlink($root . '/current', $root . '/fr')) {
+        if (!@symlink($root . '/v1', $root . '/current')
+            || !@symlink($root . '/current', $root . '/fr')) {
             $this->markTestSkipped('Symlinks unavailable');
         }
         $replace = static function (string $link, string $target): void {
             // A different process changes the link without flushing this
             // process's PHP realpath cache.
             $process = proc_open(
-                [PHP_BINARY, '-r', 'exit(unlink($argv[1]) && symlink($argv[2], $argv[1]) ? 0 : 1);', $link, $target],
+                [PHP_BINARY, '-r', 'exit((PHP_OS_FAMILY === "Windows" ? rmdir($argv[1]) : unlink($argv[1])) && symlink($argv[2], $argv[1]) ? 0 : 1);', $link, $target],
                 [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
             );
@@ -660,7 +674,7 @@ it('distinguishes restricted filesystem paths from missing resources and restore
     file_put_contents($outside . '/messages.json', '{"id":"outside"}');
 
     try {
-        if (!symlink($outside . '/messages.json', $this->root . '/en/messages.json')) {
+        if (!@symlink($outside . '/messages.json', $this->root . '/en/messages.json')) {
             $this->markTestSkipped('Symlinks unavailable');
         }
 

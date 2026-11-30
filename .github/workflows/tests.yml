@@ -37,3 +37,19 @@ jobs:
         run: composer bench
       - if: matrix.mode == 'intl'
         run: composer mutate
+
+  windows:
+    runs-on: windows-latest
+    name: PHP 8.5 (Windows, intl)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: intl
+          coverage: none
+      - run: php --ri intl
+      - run: composer validate --strict
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer test
+      - run: composer analyse

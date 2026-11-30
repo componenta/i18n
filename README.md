@@ -21,7 +21,7 @@ SimpleMessageFormatter performs a single pass over named/positional placeholders
 
 CompositeMessageCatalogue searches each catalogue in priority order per message, not per entire resource.
 
-Development: composer install; composer test; composer analyse. The CI matrix executes PHP 8.5 with and without ext-intl. `composer coverage`, `composer mutate`, and `composer bench` measure test coverage, mutation resistance, and performance. The test suite includes deterministic differential matching scenarios and a coarse long-running ICU memory bound. No backward-compatibility guarantee with Bermuda.
+Development: composer install; composer test; composer analyse. CI runs PHP 8.5 with and without ext-intl on Linux and adds a Windows job with ext-intl. Symbolic-link tests require filesystem support and the corresponding privileges; unavailable operations are reported as skipped. `composer coverage`, `composer mutate`, and `composer bench` measure test coverage, mutation resistance, and performance. The test suite includes deterministic differential matching scenarios and a coarse long-running ICU memory bound. No backward-compatibility guarantee with Bermuda.
 
 ## File catalogues
 
