@@ -73,3 +73,19 @@ it('preserves integer select keys as selector identifiers', function () {
     expect(IcuMessageBuilder::select('code', [0=>'Zero', 1=>'One', 'other'=>'Other']))
         ->toBe('{code, select, 0{Zero} 1{One} other{Other}}');
 });
+
+
+it('keeps a zero selector distinct from positive and negative one', function () {
+    expect(IcuMessageBuilder::plural('n', ['=0'=>'Zero','=1'=>'One','=-1'=>'Negative one','other'=>'Other']))
+        ->toBe('{n, plural, =0{Zero} =1{One} =-1{Negative one} other{Other}}');
+});
+
+it('rejects exact selectors outside finite double range', function () {
+    expect(fn()=>IcuMessageBuilder::plural('n', ['=' . str_repeat('9',400)=>'Too large','other'=>'Other']))
+        ->toThrow(FormattingException::class);
+});
+
+it('builds a syntactically complete offset expression', function () {
+    $pattern = IcuMessageBuilder::plural('n',['=1'=>'Only you','one'=>'One guest','other'=>'# guests'],offset:1);
+    expect($pattern)->toBe('{n, plural, offset:1 =1{Only you} one{One guest} other{# guests}}');
+});

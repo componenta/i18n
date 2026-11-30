@@ -382,3 +382,40 @@ it('does not overwrite a published snapshot with another overlapping source resu
     expect($pending->getReturn())->toBe(['id'=>'1'])
         ->and($cache->load($locale,'messages'))->toBe(['id'=>'2']);
 });
+
+
+it('detects duplicates in the correct object scope after leaving a nested object', function (string $json, string $member) {
+    file_put_contents($this->root . '/en/messages.json', $json);
+    expect(fn()=>(new JsonMessageLoader($this->root))->load(new Locale('en'),'messages'))
+        ->toThrow(CatalogueException::class, 'Duplicate JSON catalogue member: ' . $member);
+})->with([
+    ['{"name":"before","group":{"name":"inner"},"name":"after"}','name'],
+    ['{"group":{"x":"before","deep":{"x":"inner"},"x":"after"}}','x'],
+    ['{"a"  : "before", "a" : "after"}','a'],
+    ["{\n\"a\"\t:\r\n\"before\", \"\\u0061\"\t:\n\"after\"}\n",'a'],
+    ['{"left":{"x":"first"},"right":{"x":"one","x":"two"}}','x'],
+]);
+
+it('allows identical names in distinct object scopes and trailing whitespace', function () {
+    $json = " \t{\n\"x\" : \"outer\", \"group\" : {\"x\" : \"inner\"}, \"other\" : {\"x\" : \"another\"}}\r\n";
+    file_put_contents($this->root . '/en/messages.json',$json);
+    expect((new JsonMessageLoader($this->root))->load(new Locale('en'),'messages'))->toBe([
+        'x'=>'outer','group.x'=>'inner','other.x'=>'another',
+    ]);
+});
+
+it('identifies a conflicting flattened path in catalogue diagnostics', function () {
+    file_put_contents($this->root . '/en/messages.json', '{"profile.name":"first","profile":{"name":"second"}}');
+    expect(fn()=>(new JsonMessageLoader($this->root))->load(new Locale('en'),'messages'))
+        ->toThrow(CatalogueException::class,'Duplicate flattened message identifier: profile.name');
+});
+
+it('keeps memoization distinct even if a domain contains language-like delimiters', function () {
+    $source = new class implements MessageLoaderInterface {
+        public function load(Locale $locale, string $domain): ?array { return ['id'=>$locale->tag . '|' . $domain]; }
+    };
+    $cache = new MemoizingMessageLoader($source);
+    expect($cache->load(new Locale('en'),'foo:fr'))->toBe(['id'=>'en|foo:fr'])
+        ->and($cache->load(new Locale('fr'),'foo:en'))->toBe(['id'=>'fr|foo:en'])
+        ->and($cache->load(new Locale('en'),'foo:fr'))->toBe(['id'=>'en|foo:fr']);
+});

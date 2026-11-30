@@ -57,3 +57,19 @@ it('negotiates a supported language deterministically', function (string $header
     'standalone line feed' => ["en\n", ['en'], null],
     'oversized field' => [str_repeat('en,', 3000), ['en'], null],
 ]);
+
+
+it('preserves client and server preference order across a large set of supported tags', function () {
+    $supported = [];
+    for ($i = 0; $i < 300; ++$i) {
+        $supported[] = new Locale(sprintf('en-x-l%03d',$i));
+    }
+    $supported[] = new Locale('fr');
+    $negotiator = new AcceptLanguageNegotiator(...$supported);
+    $unavailable = implode(', ', array_map(static fn(int $i): string => sprintf('zz-x-l%03d',$i), range(0,299)));
+
+    expect($negotiator->negotiate($unavailable . ', fr;q=0.9, en;q=0.8')?->tag)->toBe('fr')
+        ->and($negotiator->negotiate($unavailable . ', en;q=0.9, en-x-l000;q=0, fr;q=0.8')?->tag)->toBe('en-x-l001')
+        ->and($negotiator->negotiate('en;q=0, *;q=0.5')?->tag)->toBe('fr')
+        ->and($negotiator->negotiate('en-x-l299, en;q=0.9')?->tag)->toBe('en-x-l299');
+});

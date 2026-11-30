@@ -139,3 +139,26 @@ it('preserves distinct cached patterns with identical argument values', function
         ->and($formatter->format('Second {x}', ['x'=>'value'], $locale))->toBe('Second value')
         ->and($formatter->format('First {x}', ['x'=>'value'], $locale))->toBe('First value');
 })->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+
+it('keeps plural translation and locale selection independent across interleaved calls', function () {
+    $pattern = '{n, plural, one{one} few{few} many{many} other{other}}';
+    $formatter = new IcuMessageFormatter(1);
+    $cases = [
+        ['en',2,'other'], ['ru',2,'few'], ['en',1,'one'], ['ru',5,'many'],
+        ['en',2,'other'], ['ru',1,'one'],
+    ];
+    foreach ($cases as [$tag,$count,$expected]) {
+        expect($formatter->format($pattern,['n'=>$count],new Locale($tag)))->toBe($expected);
+    }
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+it('supports ICU plural exact selectors, including zero and negative counts', function () {
+    $pattern = \Componenta\I18n\IcuMessageBuilder::plural('n', ['=0'=>'zero','=1'=>'positive','=-1'=>'negative','other'=>'other']);
+    $formatter = new IcuMessageFormatter();
+    $locale = new Locale('en');
+    expect($formatter->format($pattern,['n'=>0],$locale))->toBe('zero')
+        ->and($formatter->format($pattern,['n'=>1],$locale))->toBe('positive')
+        ->and($formatter->format($pattern,['n'=>-1],$locale))->toBe('negative')
+        ->and($formatter->format($pattern,['n'=>2],$locale))->toBe('other');
+})->skip(!extension_loaded('intl'), 'Requires native ICU');

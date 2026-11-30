@@ -42,6 +42,8 @@ final readonly class AcceptLanguageNegotiator
 
         // Find the longest explicitly listed prefix for each supported tag.
         $direct = [];
+        $firstByRange = [];
+        $firstUnmatched = null;
         foreach ($this->supported as $tag => $locale) {
             $prefix = $tag;
             while (!isset($ranges[$prefix])) {
@@ -52,35 +54,36 @@ final readonly class AcceptLanguageNegotiator
                 }
                 $prefix = substr($prefix, 0, $separator);
             }
-            $direct[$tag] = $prefix === '' ? null : $prefix;
+            if ($prefix === '') {
+                $firstUnmatched ??= $locale;
+            } else {
+                $direct[$tag] = $prefix;
+                $firstByRange[$prefix] ??= $locale;
+            }
         }
 
         foreach ($ranges as $range => $quality) {
             if ($quality === 0) {
-                continue;
+                break; // All remaining weights are zero.
             }
             if ($range === '*') {
-                foreach ($this->supported as $tag => $locale) {
-                    if ($direct[$tag] === null) {
-                        return $locale;
-                    }
+                if ($firstUnmatched !== null) {
+                    return $firstUnmatched;
                 }
                 continue;
             }
             // Exact explicit match first, then explicitly matched descendants.
-            if (isset($this->supported[$range]) && $direct[$range] === $range) {
+            if (isset($this->supported[$range])) {
                 return $this->supported[$range];
             }
-            foreach ($this->supported as $tag => $locale) {
-                if ($direct[$tag] === $range) {
-                    return $locale;
-                }
+            if (isset($firstByRange[$range])) {
+                return $firstByRange[$range];
             }
 
             // RFC 4647-style parent fallback, not prefix filtering again.
             foreach (LanguageRangeLookup::parents($range) as $candidate) {
                 if (isset($this->supported[$candidate])
-                    && $direct[$candidate] === null
+                    && !isset($direct[$candidate])
                     && ($ranges['*'] ?? 1) > 0) {
                     return $this->supported[$candidate];
                 }
