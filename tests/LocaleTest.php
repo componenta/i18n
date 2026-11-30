@@ -97,3 +97,14 @@ it('normalizes a serialized language tag in the same way as a constructor argume
 
     expect($locale->tag)->toBe('en-US');
 });
+
+
+it('validates long well-formed language tags independently of the PCRE JIT stack', function (string $prefix) {
+    $tag = $prefix . str_repeat('-abcdefgh', 20000);
+    expect((new Locale($tag))->tag)->toBe($tag);
+})->with(['x', 'en-x', 'en-u']);
+
+it('rejects malformed long tags without backtracking through their valid prefix', function () {
+    $tag = 'en-x' . str_repeat('-abcdefgh', 20000) . '-abcdefghi';
+    expect(fn()=>new Locale($tag))->toThrow(InvalidLocaleException::class);
+});

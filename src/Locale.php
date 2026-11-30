@@ -25,16 +25,19 @@ final readonly class Locale implements \Stringable
             $this->tag = $lower;
             return;
         }
-        if (preg_match('/\Ax(?:-[a-z0-9]{1,8})+\z/D', $lower) === 1) {
+        if (preg_match('/\Ax(?:-[a-z0-9]{1,8})++\z/D', $lower) === 1) {
             $this->tag = $lower;
             return;
         }
 
+        // Repeated subtag groups cannot consume a following singleton or
+        // delimiter. Possessive repetitions avoid exhausting PCRE's stack on
+        // long, otherwise well-formed private-use and extension sequences.
         $pattern = '/\A(?<language>[a-z]{2,3}(?:-[a-z]{3}){0,3}|[a-z]{4}|[a-z]{5,8})'
             . '(?:-(?<script>[a-z]{4}))?(?:-(?<region>[a-z]{2}|[0-9]{3}))?'
-            . '(?<variants>(?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*)'
-            . '(?<extensions>(?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})+)*)'
-            . '(?<private>(?:-x(?:-[a-z0-9]{1,8})+)?)\z/D';
+            . '(?<variants>(?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*+)'
+            . '(?<extensions>(?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})++)*+)'
+            . '(?<private>(?:-x(?:-[a-z0-9]{1,8})++)?)\z/D';
         if (preg_match($pattern, $lower, $parts, PREG_UNMATCHED_AS_NULL) !== 1) {
             throw new InvalidLocaleException('Expected a well-formed BCP 47 language tag.');
         }
