@@ -16,6 +16,8 @@ final readonly class CataloguePath
         if ($directory === '' || str_contains($directory, "\0")) {
             throw new CatalogueException('Catalogue root must be a nonempty filesystem path.');
         }
+        // Resolve a fresh root when constructing a loader in a long-lived process.
+        clearstatcache(true);
         $root = realpath($directory);
         if ($root === false || !self::accessibleDirectory($root)) {
             throw new CatalogueException('Catalogue root must be an accessible existing directory.');
@@ -35,6 +37,10 @@ final readonly class CataloguePath
         if (strlen($locale->tag) > 255) {
             throw new CatalogueException('Locale tag is too long for a file catalogue.');
         }
+        // A deployment may replace symlinks between calls. PHP's realpath cache
+        // also retains intermediate links, so clearing only the final pathname
+        // is insufficient. Do not reuse stale canonical paths for containment.
+        clearstatcache(true);
         if (!self::accessibleDirectory($this->root)) {
             throw new CatalogueException('Catalogue root is no longer accessible.');
         }

@@ -595,3 +595,57 @@ it('does not retain bookkeeping for distinct failed catalogue loads', function (
     // of distinct keys alone, excluding its token and bookkeeping.
     expect(memory_get_usage(false)-$before)->toBeLessThan(2*1024*1024);
 });
+
+
+it('resolves deployment symlink changes made by another process between uncached reads', function () {
+    if (!function_exists('proc_open') || !function_exists('symlink')) {
+        $this->markTestSkipped('Requires subprocesses and symbolic links');
+    }
+
+    $root = $this->root;
+    $outside = $root . '-outside';
+    mkdir($root . '/v1');
+    mkdir($root . '/v2');
+    mkdir($outside);
+    file_put_contents($root . '/v1/messages.json', '{"value":"first"}');
+    file_put_contents($root . '/v2/messages.json', '{"value":"second"}');
+    file_put_contents($outside . '/messages.json', '{"value":"outside"}');
+
+    try {
+        if (!symlink($root . '/v1', $root . '/current')
+            || !symlink($root . '/current', $root . '/fr')) {
+            $this->markTestSkipped('Symlinks unavailable');
+        }
+        $replace = static function (string $link, string $target): void {
+            // A different process changes the link without flushing this
+            // process's PHP realpath cache.
+            $process = proc_open(
+                [PHP_BINARY, '-r', 'exit(unlink($argv[1]) && symlink($argv[2], $argv[1]) ? 0 : 1);', $link, $target],
+                [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+            );
+            if (!is_resource($process)) {
+                test()->fail('Unable to start deployment subprocess');
+            }
+            fclose($pipes[0]);
+            $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            expect(proc_close($process))->toBe(0, $output);
+        };
+
+        $loader = new JsonMessageLoader($root);
+        $locale = new Locale('fr');
+        expect($loader->load($locale, 'messages'))->toBe(['value'=>'first']);
+
+        $replace($root . '/current', $root . '/v2');
+        expect($loader->load($locale, 'messages'))->toBe(['value'=>'second']);
+
+        $replace($root . '/current', $outside);
+        expect(fn()=>$loader->load($locale, 'messages'))->toThrow(CatalogueException::class);
+    } finally {
+        clearstatcache(true);
+        unlink($outside . '/messages.json');
+        rmdir($outside);
+    }
+});
