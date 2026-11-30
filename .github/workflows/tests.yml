@@ -61,9 +61,9 @@ jobs:
           $output = (& php vendor/bin/pest --mutate --everything --path=src/Internal/JsonMemberGuard.php '--mutator=Pest\Mutate\Mutators\Logical\TrueToFalse' --no-cache 2>&1 | Out-String)
           $code = $LASTEXITCODE
           Write-Host $output
-          # Both changes are equivalent: the native scalar JSON decode ignores
-          # its associative flag, and isset accepts either boolean sentinel.
-          if ($code -ne 0 -or $output -notmatch '2 Mutations for 1 Files created' -or $output -notmatch 'Mutations:\s+2 untested(?:\s|,|$)') {
+          # Three mutants: disabling the inner loop must be detected; the
+          # scalar decode associative flag and isset sentinel are equivalent.
+          if ($code -ne 0 -or $output -notmatch '3 Mutations for 1 Files created' -or $output -notmatch 'Mutations:\s+2 untested,\s+1 tested(?:\s|$)') {
             Write-Host "::warning::Windows mutation control did not observe both equivalent mutations. Targeted mutation scores are not reliable."
             "usable=false" >> $env:GITHUB_OUTPUT
           } else {
