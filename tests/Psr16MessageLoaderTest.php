@@ -169,3 +169,65 @@ it('passes the documented default ttl or a caller-supplied ttl to its cache back
 
     expect($loader->load(new Locale('en'),'messages'))->toBe(['a'=>'A']);
 })->with([[3600,true],[1,false],[null,false]]);
+
+
+it('owns a snapshot of a cache hit even if the backend returns referenced entries', function () {
+    $value = 'cached';
+    $source = $this->createMock(MessageLoaderInterface::class);
+    $source->expects($this->never())->method('load');
+    $cache = $this->createMock(CacheInterface::class);
+    $cache->expects($this->never())->method('set');
+    $cache->method('get')->willReturnCallback(static function () use (&$value): array {
+        return ['id'=>&$value, 0=>'zero', '01'=>'leading zero', 'empty'=>''];
+    });
+
+    $loader = new Psr16MessageLoader($source,$cache,'test');
+    $locale = new Locale('en');
+    $snapshot = $loader->load($locale,'messages');
+    $value = 'changed';
+
+    expect($snapshot)->toBe(['id'=>'cached', 0=>'zero','01'=>'leading zero','empty'=>''])
+        ->and($loader->load($locale,'messages'))->toBe(['id'=>'changed',0=>'zero','01'=>'leading zero','empty'=>'']);
+
+    $snapshot['id'] = 'client';
+    expect($value)->toBe('changed');
+});
+
+it('reloads a complete resource rather than retaining any valid prefix of a corrupt cache entry', function (mixed $invalid) {
+    $source = $this->createMock(MessageLoaderInterface::class);
+    $source->expects($this->once())->method('load')->willReturn(['before'=>'fresh','after'=>'','0'=>'zero']);
+    $cache = $this->createMock(CacheInterface::class);
+    $cache->method('get')->willReturn(['before'=>'stale','bad'=>$invalid,'after'=>'stale']);
+    $cache->expects($this->once())->method('set')->with($this->isString(),['before'=>'fresh','after'=>'','0'=>'zero'],3600)->willReturn(true);
+
+    $loader = new Psr16MessageLoader($source,$cache,'test');
+    expect($loader->load(new Locale('en'),'messages'))->toBe(['before'=>'fresh','after'=>'','0'=>'zero']);
+})->with([[null],[false],[42],[['nested'=>'value']],[new stdClass()]]);
+
+it('does not persist any data when reloading a corrupt cache entry fails', function () {
+    $cause = new CatalogueException('Source unavailable');
+    $source = $this->createStub(MessageLoaderInterface::class);
+    $source->method('load')->willThrowException($cause);
+    $cache = $this->createMock(CacheInterface::class);
+    $cache->method('get')->willReturn(['before'=>'stale','bad'=>42]);
+    $cache->expects($this->never())->method('set');
+    $loader = new Psr16MessageLoader($source,$cache,'test');
+
+    try {
+        $loader->load(new Locale('en'),'messages');
+        test()->fail('Expected the source failure');
+    } catch (CatalogueException $error) {
+        expect($error)->toBe($cause);
+    }
+});
+
+it('reports an unsuccessful persistent invalidation without deleting unrelated keys or reloading', function () {
+    $source = $this->createMock(MessageLoaderInterface::class);
+    $source->expects($this->never())->method('load');
+    $cache = $this->createMock(CacheInterface::class);
+    $cache->expects($this->once())->method('delete')->with($this->isString())->willReturn(false);
+    $cache->expects($this->never())->method('clear');
+    $loader = new Psr16MessageLoader($source,$cache,'test');
+
+    expect($loader->invalidate(new Locale('en'),'messages'))->toBeFalse();
+});

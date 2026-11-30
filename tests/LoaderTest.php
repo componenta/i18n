@@ -837,3 +837,23 @@ it('isolates overlapping loads of the same domain in different locales', functio
         ->and($cache->load($fr,'messages'))->toBe(['id'=>'fr-1'])
         ->and($source->calls)->toBe(['en'=>2,'fr'=>1]);
 });
+
+
+it('keeps locale and domain boundaries unambiguous when their concatenations would coincide', function () {
+    $source = new class implements MessageLoaderInterface {
+        public function load(Locale $locale, string $domain): ?array {
+            return ['id'=>$locale->tag . '/' . $domain];
+        }
+    };
+    $cache = new MemoizingMessageLoader($source);
+    $english = new Locale('en');
+    $bengali = new Locale('ben');
+
+    // "web" + "en" and "we" + "ben" are both "weben".
+    expect($cache->load($english,'web'))->toBe(['id'=>'en/web'])
+        ->and($cache->load($bengali,'we'))->toBe(['id'=>'ben/we'])
+        ->and($cache->load($english,'web'))->toBe(['id'=>'en/web']);
+
+    $cache->invalidate($english,'web');
+    expect($cache->load($bengali,'we'))->toBe(['id'=>'ben/we']);
+});

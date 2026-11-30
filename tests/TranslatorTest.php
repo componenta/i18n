@@ -161,3 +161,48 @@ it('wraps a failing Stringable conversion in a domain formatting exception', fun
     }
     expect($formatter->format('Hello {name}', ['name'=>'Ada'], $locale))->toBe('Hello Ada');
 });
+
+
+it('does not evaluate a fallback strategy when the requested translation exists', function () {
+    $fallback = new class implements \Componenta\I18n\LocaleFallbackInterface {
+        public function resolve(Locale $locale): iterable {
+            throw new LogicException('Fallback must not be evaluated');
+        }
+    };
+    $catalogue = new ArrayMessageCatalogue(['en'=>['messages'=>['id'=>'Found']]]);
+    $translator = new Translator($catalogue, new SimpleMessageFormatter(), new Locale('en'), $fallback);
+
+    expect($translator->translate('id'))->toBe('Found');
+});
+
+it('stops consuming a lazy fallback strategy as soon as a translation is found', function () {
+    $fallback = new class implements \Componenta\I18n\LocaleFallbackInterface {
+        public function resolve(Locale $locale): iterable {
+            yield new Locale('fr');
+            throw new LogicException('An unused fallback must not be evaluated');
+        }
+    };
+    $catalogue = new ArrayMessageCatalogue(['fr'=>['messages'=>['id'=>'Trouvé']]]);
+    $translator = new Translator($catalogue, new SimpleMessageFormatter(), new Locale('fr-CA'), $fallback);
+
+    expect($translator->translate('id'))->toBe('Trouvé');
+});
+
+it('preserves the original failure when a lazy fallback strategy cannot continue', function () {
+    $cause = new \Componenta\I18n\CatalogueException('Fallback data unavailable');
+    $fallback = new class($cause) implements \Componenta\I18n\LocaleFallbackInterface {
+        public function __construct(private readonly Throwable $cause) {}
+        public function resolve(Locale $locale): iterable {
+            yield new Locale('fr');
+            throw $this->cause;
+        }
+    };
+    $translator = new Translator(new ArrayMessageCatalogue([]), new SimpleMessageFormatter(), new Locale('fr-CA'), $fallback);
+
+    try {
+        $translator->translate('id');
+        test()->fail('Expected the fallback failure');
+    } catch (\Componenta\I18n\CatalogueException $error) {
+        expect($error)->toBe($cause);
+    }
+});
