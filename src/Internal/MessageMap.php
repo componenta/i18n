@@ -73,7 +73,9 @@ final class MessageMap
             throw new CatalogueException('Catalogue nesting limit exceeded.');
         }
         $json = $messages instanceof \stdClass;
-        foreach ($messages as $key => $value) {
+        // A shallow view of this node, not a second recursively copied tree.
+        $entries = $messages instanceof \stdClass ? get_object_vars($messages) : $messages;
+        foreach ($entries as $key => $value) {
             $key = (string) $key;
             if ($key === '' || str_starts_with($key, '.') || str_ends_with($key, '.') || str_contains($key, '..')) {
                 throw new CatalogueException('Invalid catalogue message identifier.');
