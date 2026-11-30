@@ -54,10 +54,9 @@ final class MemoizingMessageLoader implements MessageLoaderInterface
 
                 // A newer group may already have published and been evicted.
                 // The token, not current cache membership, controls publication.
-                if (($this->pending[$key]['token'] ?? null) !== $token) {
+                if (!$this->claimPublication($key, $token)) {
                     return $value;
                 }
-                unset($this->pending[$key]);
             } finally {
                 $this->releasePending($key, $token);
             }
@@ -80,6 +79,16 @@ final class MemoizingMessageLoader implements MessageLoaderInterface
     {
         $this->pending = [];
         $this->entries = [];
+    }
+
+    private function claimPublication(string $key, \stdClass $token): bool
+    {
+        if (!isset($this->pending[$key]) || $this->pending[$key]['token'] !== $token) {
+            return false;
+        }
+
+        unset($this->pending[$key]);
+        return true;
     }
 
     private function releasePending(string $key, \stdClass $token): void
