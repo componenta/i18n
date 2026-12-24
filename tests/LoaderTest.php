@@ -3,6 +3,17 @@ declare(strict_types=1);
 
 use Componenta\I18n\{CatalogueException, CompositeMessageLoader, JsonMessageLoader, Locale, LoaderMessageCatalogue, MemoizingMessageLoader, MessageLoaderInterface, PhpMessageLoader};
 
+/** Keep an unavailable symlink privilege a skip even under PHPUnit's warning handler. */
+function createCatalogueTestLink(string $target, string $link): bool
+{
+    set_error_handler(static fn (): bool => true, E_WARNING);
+    try {
+        return symlink($target, $link);
+    } finally {
+        restore_error_handler();
+    }
+}
+
 beforeEach(function () {
     $this->root = sys_get_temp_dir() . '/i18n-' . bin2hex(random_bytes(12));
     mkdir($this->root . '/en', 0700, true);
@@ -63,7 +74,7 @@ it('rejects symlinks pointing outside the root', function () {
     $external = tempnam(sys_get_temp_dir(), 'i18n-external');
     try {
         file_put_contents($external,'{"a":"outside"}');
-        if (!@symlink($external,$this->root . '/en/messages.json')) {
+        if (!createCatalogueTestLink($external, $this->root . '/en/messages.json')) {
             $this->markTestSkipped('Symlinks unavailable');
         }
         expect(fn()=>(new JsonMessageLoader($this->root))->load(new Locale('en'),'messages'))->toThrow(CatalogueException::class);
@@ -158,8 +169,8 @@ it('rejects a dangling locale directory or catalogue symlink', function () {
     // Windows requires the target to exist at creation time.
     mkdir($this->root . '/absent');
     file_put_contents($this->root . '/absent.json', '{}');
-    if (!@symlink($this->root . '/absent', $this->root . '/fr')
-        || !@symlink($this->root . '/absent.json', $this->root . '/en/messages.json')) {
+    if (!createCatalogueTestLink($this->root . '/absent', $this->root . '/fr')
+        || !createCatalogueTestLink($this->root . '/absent.json', $this->root . '/en/messages.json')) {
         $this->markTestSkipped('Symlinks unavailable');
     }
     rmdir($this->root . '/absent');
@@ -175,7 +186,7 @@ it('rejects a locale directory symlink to an external root', function () {
     $outside = $this->root . '-outside';
     mkdir($outside);
     try {
-        if (!@symlink($outside, $this->root . '/fr')) {
+        if (!createCatalogueTestLink($outside, $this->root . '/fr')) {
             $this->markTestSkipped('Symlinks unavailable');
         }
         expect(fn()=>(new JsonMessageLoader($this->root))->load(new Locale('fr'), 'messages'))->toThrow(CatalogueException::class);
@@ -638,8 +649,8 @@ it('resolves deployment symlink changes made by another process between uncached
     file_put_contents($outside . '/messages.json', '{"value":"outside"}');
 
     try {
-        if (!@symlink($root . '/v1', $root . '/current')
-            || !@symlink($root . '/current', $root . '/fr')) {
+        if (!createCatalogueTestLink($root . '/v1', $root . '/current')
+            || !createCatalogueTestLink($root . '/current', $root . '/fr')) {
             $this->markTestSkipped('Symlinks unavailable');
         }
         $replace = static function (string $link, string $target): void {
@@ -699,7 +710,7 @@ it('distinguishes restricted filesystem paths from missing resources and restore
     file_put_contents($outside . '/messages.json', '{"id":"outside"}');
 
     try {
-        if (!@symlink($outside . '/messages.json', $this->root . '/en/messages.json')) {
+        if (!createCatalogueTestLink($outside . '/messages.json', $this->root . '/en/messages.json')) {
             $this->markTestSkipped('Symlinks unavailable');
         }
 
