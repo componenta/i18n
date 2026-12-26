@@ -60,6 +60,16 @@ jobs:
       - run: composer test
       - run: composer analyse
       - run: composer coverage
+      - name: Invoke Pest mutation workers through PHP on Windows
+        shell: pwsh
+        run: |
+          $worker = (Resolve-Path 'vendor/pestphp/pest-plugin-mutate/src/MutationTest.php').Path
+          $source = [IO.File]::ReadAllText($worker)
+          $argument = '                ...$filteredArguments,'
+          $nativeLaunch = "                PHP_BINARY,`n$argument"
+          if ($source.Contains($argument) -and $source -notmatch 'PHP_BINARY,\s+\.\.\.\$filteredArguments,') {
+            [IO.File]::WriteAllText($worker, $source.Replace($argument, $nativeLaunch))
+          }
       - name: Validate Windows mutation runner with equivalent JSON scanner mutations
         id: mutation-control
         shell: pwsh

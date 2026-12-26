@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\I18n\Benchmarks;
 
 use Componenta\I18n\{ArrayMessageCatalogue, IcuMessageFormatter, Locale, LocaleFallback, SimpleMessageFormatter, Translator};
+use LogicException;
 use PhpBench\Attributes as Bench;
 
 #[Bench\BeforeMethods('setUp')]
@@ -34,26 +35,32 @@ final class TranslationBench
         );
         $this->cached = new IcuMessageFormatter(64);
         $this->uncached = new IcuMessageFormatter(0);
-        $this->cached->format(self::ICU_PATTERN, ['n'=>2], $this->english);
+        if ($this->benchDirectTranslation() !== 'Hello, Ada!'
+            || $this->benchFallbackTranslation() !== 'Bonjour, Ada!'
+            || $this->benchCachedIcu() !== '2 items'
+            || $this->benchUncachedIcu() !== '2 items'
+        ) {
+            throw new LogicException('Unexpected translation benchmark output.');
+        }
     }
 
-    public function benchDirectTranslation(): void
+    public function benchDirectTranslation(): string
     {
-        $this->translator->translate('greeting', ['name'=>'Ada']);
+        return $this->translator->translate('greeting', ['name'=>'Ada']);
     }
 
-    public function benchFallbackTranslation(): void
+    public function benchFallbackTranslation(): string
     {
-        $this->translator->translate('greeting', ['name'=>'Ada'], $this->canadianFrench);
+        return $this->translator->translate('greeting', ['name'=>'Ada'], $this->canadianFrench);
     }
 
-    public function benchCachedIcu(): void
+    public function benchCachedIcu(): string
     {
-        $this->cached->format(self::ICU_PATTERN, ['n'=>2], $this->english);
+        return $this->cached->format(self::ICU_PATTERN, ['n'=>2], $this->english);
     }
 
-    public function benchUncachedIcu(): void
+    public function benchUncachedIcu(): string
     {
-        $this->uncached->format(self::ICU_PATTERN, ['n'=>2], $this->english);
+        return $this->uncached->format(self::ICU_PATTERN, ['n'=>2], $this->english);
     }
 }
