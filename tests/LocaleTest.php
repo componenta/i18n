@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use Componenta\I18n\{Locale, LocaleFallback, InvalidLocaleException};
+use Componenta\I18n\Internal\LocaleHistory;
 
 it('normalizes well-formed language tags', function (string $input, string $expected) {
     expect((new Locale($input))->tag)->toBe($expected);
@@ -134,4 +135,35 @@ it('enumerates a long valid private-use fallback chain in decreasing specificity
         --$expectedParts;
     }
     expect($expectedParts)->toBe(-1);
+});
+
+it('preserves exact duplicate detection when locale history switches storage', function () {
+    $prefix = 'en-x' . str_repeat('-abcdefgh', 27);
+    $short = (new Locale($prefix . '-abcdefg'))->tag;
+    $long = (new Locale($prefix . '-abcdefgh'))->tag;
+    $other = (new Locale($prefix . '-abcdefgi'))->tag;
+    expect(strlen($short))->toBe(255)->and(strlen($long))->toBe(256);
+
+    $history = [];
+    expect(LocaleHistory::add($history, $short))->toBeTrue()
+        ->and($history)->toBeArray()
+        ->and(LocaleHistory::add($history, $short))->toBeFalse()
+        ->and(LocaleHistory::add($history, $long))->toBeTrue()
+        ->and($history)->toBeInstanceOf(LocaleHistory::class)
+        ->and(LocaleHistory::add($history, $short))->toBeFalse()
+        ->and(LocaleHistory::add($history, $other))->toBeTrue()
+        ->and(LocaleHistory::add($history, $long))->toBeFalse()
+        ->and(LocaleHistory::add($history, $other))->toBeFalse();
+});
+
+it('keeps a 255-byte tag in the short set after compact storage is allocated', function () {
+    $prefix = 'en-x' . str_repeat('-abcdefgh', 27);
+    $history = [];
+    $long = (new Locale($prefix . '-abcdefgh'))->tag;
+    $short = (new Locale($prefix . '-abcdefg'))->tag;
+
+    expect(LocaleHistory::add($history, $long))->toBeTrue()
+        ->and(LocaleHistory::add($history, $short))->toBeTrue()
+        ->and(LocaleHistory::add($history, $short))->toBeFalse();
+    expect((new ReflectionProperty(LocaleHistory::class, 'short'))->getValue($history))->toBe([$short => true]);
 });

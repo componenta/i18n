@@ -111,6 +111,93 @@ it('rejects a negative ICU cache capacity', function () {
     expect(fn()=>new IcuMessageFormatter(-1))->toThrow(InvalidArgumentException::class);
 });
 
+it('retains the configured number of compiled patterns in least-recently-used order', function () {
+    $formatter = new IcuMessageFormatter(2);
+    $locale = new Locale('en');
+    $cache = new ReflectionProperty(IcuMessageFormatter::class, 'cache');
+
+    expect($formatter->format('First {value}', ['value' => 'A'], $locale))->toBe('First A');
+    expect($formatter->format('Second {value}', ['value' => 'B'], $locale))->toBe('Second B');
+    [$first, $second] = array_values($cache->getValue($formatter));
+    expect($first)->toBeInstanceOf(MessageFormatter::class)
+        ->and($second)->toBeInstanceOf(MessageFormatter::class)
+        ->and($first)->not->toBe($second);
+
+    expect($formatter->format('First {value}', ['value' => 'C'], $locale))->toBe('First C');
+    expect(array_values($cache->getValue($formatter)))->toBe([$second, $first]);
+    expect($formatter->format('Third {value}', ['value' => 'D'], $locale))->toBe('Third D');
+    $retained = array_values($cache->getValue($formatter));
+    expect($retained)->toHaveCount(2)
+        ->and($retained[0])->toBe($first)
+        ->and($retained[1]->getPattern())->toBe('Third {value}');
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+it('keeps the same cached plural pattern independent across locales', function () {
+    $formatter = new IcuMessageFormatter(2);
+    $pattern = '{count, plural, one{one} few{few} other{other}}';
+    $english = new Locale('en');
+    $russian = new Locale('ru');
+
+    expect($formatter->format($pattern, ['count' => 2], $english))->toBe('other')
+        ->and($formatter->format($pattern, ['count' => 2], $russian))->toBe('few')
+        ->and($formatter->format($pattern, ['count' => 2], $english))->toBe('other');
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+it('retains exactly the default cache capacity and disables retention at zero', function () {
+    $default = new IcuMessageFormatter();
+    $disabled = new IcuMessageFormatter(0);
+    $locale = new Locale('en');
+    $cache = new ReflectionProperty(IcuMessageFormatter::class, 'cache');
+
+    for ($index = 0; $index <= 64; $index++) {
+        $pattern = 'Message ' . $index;
+        expect($default->format($pattern, [], $locale))->toBe($pattern);
+        expect($disabled->format($pattern, [], $locale))->toBe($pattern);
+    }
+
+    $retained = array_values($cache->getValue($default));
+    expect($retained)->toHaveCount(64)
+        ->and($retained[0]->getPattern())->toBe('Message 1')
+        ->and($cache->getValue($disabled))->toBe([]);
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+it('retains scalar and null arguments while leaving native formatters from object calls out of the cache', function () {
+    $formatter = new IcuMessageFormatter(2);
+    $locale = new Locale('en');
+    $cache = new ReflectionProperty(IcuMessageFormatter::class, 'cache');
+    $label = new class implements Stringable {
+        public function __toString(): string
+        {
+            return 'object';
+        }
+    };
+
+    expect($formatter->format('Constant', ['unused' => null], $locale))->toBe('Constant');
+    $retained = $cache->getValue($formatter);
+    expect($retained)->toHaveCount(1);
+    expect($formatter->format('Value {value}', ['value' => $label], $locale))->toBe('Value object');
+    expect($cache->getValue($formatter))->toBe($retained);
+    expect($formatter->format('Value {value}', ['value' => 'scalar'], $locale))->toBe('Value scalar');
+    expect($cache->getValue($formatter))->toHaveCount(2);
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
+
+it('drops a failed compiled formatter from a one-entry cache', function () {
+    $formatter = new IcuMessageFormatter(1);
+    $locale = new Locale('en');
+    $cache = new ReflectionProperty(IcuMessageFormatter::class, 'cache');
+    $pattern = 'Hello {name}';
+
+    expect($formatter->format($pattern, ['name' => 'Ada'], $locale))->toBe('Hello Ada');
+    $retained = array_values($cache->getValue($formatter));
+    expect($retained)->toHaveCount(1);
+
+    expect(fn () => $formatter->format($pattern, ['name' => "\xff"], $locale))->toThrow(FormattingException::class);
+    expect($cache->getValue($formatter))->toBe([]);
+    expect($formatter->format($pattern, ['name' => 'Grace'], $locale))->toBe('Hello Grace');
+    $recreated = array_values($cache->getValue($formatter));
+    expect($recreated)->toHaveCount(1)->and($recreated[0])->not->toBe($retained[0]);
+})->skip(!extension_loaded('intl'), 'Requires native ICU');
+
 it('rejects invalid UTF-8 arguments and preserves subsequent valid formatting', function () {
     $formatter = new IcuMessageFormatter();
     $locale = new Locale('en');

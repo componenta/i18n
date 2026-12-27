@@ -952,3 +952,20 @@ it('enforces the same depth boundary for executable PHP maps', function (int $de
         expect(fn()=>$loader->load($locale,'messages'))->toThrow(CatalogueException::class,'Catalogue nesting limit exceeded.');
     }
 })->with([[64,true],[65,false]]);
+
+it('distinguishes excessive catalogue nesting from excessive native JSON depth', function () {
+    $path = $this->root . '/en/messages.json';
+    $loader = new JsonMessageLoader($this->root);
+    $locale = new Locale('en');
+
+    file_put_contents($path, str_repeat('{"group":', 64) . '{"id":"value"}' . str_repeat('}', 64));
+    expect($loader->load($locale, 'messages'))->toBe([str_repeat('group.', 64) . 'id' => 'value']);
+
+    file_put_contents($path, str_repeat('{"group":', 126) . '{"id":"value"}' . str_repeat('}', 126));
+    expect(fn () => $loader->load($locale, 'messages'))
+        ->toThrow(CatalogueException::class, 'Catalogue nesting limit exceeded.');
+
+    file_put_contents($path, str_repeat('{"group":', 127) . '{"id":"value"}' . str_repeat('}', 127));
+    expect(fn () => $loader->load($locale, 'messages'))
+        ->toThrow(CatalogueException::class, 'Invalid JSON catalogue.');
+});
